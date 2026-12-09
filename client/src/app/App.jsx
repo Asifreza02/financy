@@ -30,6 +30,12 @@ const SubscriptionsPage = lazy(() =>
     default: m.SubscriptionsPage,
   }))
 );
+const GroupsPage = lazy(() =>
+  import('../features/groups/GroupsPage.jsx').then((m) => ({ default: m.GroupsPage }))
+);
+const GroupDetailPage = lazy(() =>
+  import('../features/groups/GroupDetailPage.jsx').then((m) => ({ default: m.GroupDetailPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -85,6 +91,8 @@ export function App() {
                   <Route path="/transactions" element={<TransactionsPage />} />
                   <Route path="/import" element={<ImportPage />} />
                   <Route path="/subscriptions" element={<SubscriptionsPage />} />
+                  <Route path="/groups" element={<GroupsPage />} />
+                  <Route path="/groups/:id" element={<GroupDetailPage />} />
                   <Route path="/budgets" element={<BudgetsPage />} />
                   <Route path="/accounts" element={<AccountsPage />} />
                 </Route>

@@ -15,12 +15,14 @@ import analyticsRoutes from './modules/analytics/analytics.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import budgetsRoutes from './modules/budgets/budgets.routes.js';
 import categoriesRoutes from './modules/categories/categories.routes.js';
+import groupsRoutes from './modules/groups/groups.routes.js';
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import statementsRoutes from './modules/statements/statements.routes.js';
 import subscriptionsRoutes from './modules/subscriptions/subscriptions.routes.js';
 import transactionsRoutes from './modules/transactions/transactions.routes.js';
+import usersRoutes from './modules/users/users.routes.js';
 
-export function createApp() {
+export function createApp({ beforeRoutes } = {}) {
   const app = express();
 
   app.set('trust proxy', 1);
@@ -35,10 +37,24 @@ export function createApp() {
     );
   }
 
+  const allowedOrigins = new Set(env.CLIENT_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean));
+  for (const host of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (host) allowedOrigins.add(`https://${host}`);
+  }
+
   app.use(helmet());
   app.use(
     cors({
-      origin: env.CLIENT_ORIGIN.split(',').map((o) => o.trim()),
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
     })
   );
@@ -46,6 +62,9 @@ export function createApp() {
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use(globalRateLimiter);
+  if (beforeRoutes) {
+    app.use(beforeRoutes);
+  }
 
   app.get('/api/v1/health', (req, res) => {
     res.status(200).json({
@@ -92,6 +111,8 @@ export function createApp() {
   app.use('/api/v1/statements', statementsRoutes);
   app.use('/api/v1/subscriptions', subscriptionsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
+  app.use('/api/v1/users', usersRoutes);
+  app.use('/api/v1/groups', groupsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

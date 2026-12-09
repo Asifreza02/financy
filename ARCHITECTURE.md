@@ -277,6 +277,7 @@ sequenceDiagram
   - `/api/v1/statements` — `POST /parse` (5MB Multer CSV/PDF) & `POST /commit` (512KB JSON batch limit)
   - `/api/v1/subscriptions` — CRUD, `GET /reminders`, `POST /:id/pay`, `POST /:id/skip`, `POST /:id/snooze`, `POST /:id/dismiss`
   - `/api/v1/notifications` — `GET /`, `PATCH /:id/read`, `POST /read-all`, `GET /deliveries`, `POST /test`, `POST /sweep`
+  - `/api/v1/users/lookup` & `/api/v1/groups` — exact `@username`/`+phone` lookup, groups/trips CRUD, split bills, ACID settlements, SSE `/stream`, inline comments/chat, and trip planner items
   - `/api/v1/budgets`, `/api/v1/analytics`
 
 ---

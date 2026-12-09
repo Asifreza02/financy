@@ -36,7 +36,13 @@ export function buildReminderCopy(event) {
   const amountText = formatAmount(event.payment.amountCents, event.recipient.currency);
   const dueLocalText = formatLocalDateTime(event.payment.dueAt, event.recipient.timezone);
   const kindLabel = event.payment.kind === 'bill' ? 'Bill' : 'Subscription';
-  const appUrl = `${env.CLIENT_ORIGIN.split(',')[0].trim()}/subscriptions`;
+  const configuredOrigin = env.CLIENT_ORIGIN.split(',')[0].trim();
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const publicOrigin =
+    vercelHost && configuredOrigin.includes('localhost')
+      ? `https://${vercelHost}`
+      : configuredOrigin;
+  const appUrl = `${publicOrigin}/subscriptions`;
 
   const severity =
     event.offsetHours <= 1 ? 'urgent' : event.offsetHours <= 6 ? 'warning' : 'info';

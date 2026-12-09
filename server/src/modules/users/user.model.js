@@ -16,6 +16,15 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    username: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      minlength: 3,
+      maxlength: 30,
+      match: /^[a-z0-9_]+$/,
+      default: undefined,
+    },
     passwordHash: {
       type: String,
       required: true,
@@ -36,7 +45,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 20,
-      default: '',
+      default: undefined,
     },
     telegramChatId: {
       type: String,
@@ -67,6 +76,21 @@ const userSchema = new mongoose.Schema(
         return ret;
       },
     },
+  }
+);
+
+userSchema.index(
+  { username: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { username: { $type: 'string', $gt: '' } },
+  }
+);
+userSchema.index(
+  { phoneE164: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { phoneE164: { $type: 'string', $gt: '' } },
   }
 );
 

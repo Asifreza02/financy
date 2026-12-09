@@ -1,10 +1,26 @@
 import { z } from 'zod';
 
+const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9_]{3,30}$/, 'Username must be 3-30 lowercase letters, numbers, or underscores');
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === '' || /^\+[1-9]\d{6,14}$/.test(val),
+    'Phone must be in E.164 format (e.g. +919876543210)'
+  );
+
 export const registerSchema = {
   body: z
     .object({
       name: z.string().trim().min(2, 'Name must be at least 2 characters').max(60),
       email: z.string().trim().email('Invalid email address').toLowerCase(),
+      username: usernameSchema.optional(),
+      phoneE164: phoneSchema.optional(),
       password: z
         .string()
         .min(8, 'Password must be at least 8 characters')
@@ -27,6 +43,7 @@ export const updateProfileSchema = {
   body: z
     .object({
       name: z.string().trim().min(2).max(60).optional(),
+      username: usernameSchema.optional(),
       currency: z.enum(['USD', 'EUR', 'GBP', 'INR']).optional(),
       timezone: z
         .string()
@@ -42,14 +59,7 @@ export const updateProfileSchema = {
           }
         }, 'Invalid IANA timezone')
         .optional(),
-      phoneE164: z
-        .string()
-        .trim()
-        .refine(
-          (val) => val === '' || /^\+[1-9]\d{6,14}$/.test(val),
-          'Phone must be in E.164 format (e.g. +919876543210)'
-        )
-        .optional(),
+      phoneE164: phoneSchema.optional(),
       telegramChatId: z.string().trim().max(64).optional(),
       notificationPrefs: z
         .object({

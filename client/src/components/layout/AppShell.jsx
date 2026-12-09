@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   PiggyBank,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/import', label: 'Import Statement', icon: FileUp },
   { to: '/subscriptions', label: 'Subscriptions & Bills', icon: CalendarClock },
+  { to: '/groups', label: 'Trips & Splits', icon: Users },
   { to: '/budgets', label: 'Budgets', icon: PiggyBank },
   { to: '/accounts', label: 'Accounts', icon: Wallet },
 ];

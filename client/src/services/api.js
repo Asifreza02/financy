@@ -105,3 +105,35 @@ export const notificationsApi = {
   sweep: () => apiClient.post('/notifications/sweep').then((r) => r.data.data),
 };
 
+export const usersApi = {
+  lookup: (q) => apiClient.get('/users/lookup', { params: { q } }).then((r) => r.data.data),
+};
+
+export const groupsApi = {
+  list: () => apiClient.get('/groups').then((r) => r.data.data.groups),
+  create: (payload) => apiClient.post('/groups', payload).then((r) => r.data.data.group),
+  details: (id) => apiClient.get(`/groups/${id}`).then((r) => r.data.data),
+  addMember: (id, payload) =>
+    apiClient.post(`/groups/${id}/members`, payload).then((r) => r.data.data.member),
+  createExpense: (id, payload) =>
+    apiClient.post(`/groups/${id}/expenses`, payload).then((r) => r.data.data.expense),
+  removeExpense: (id, expId) =>
+    apiClient.delete(`/groups/${id}/expenses/${expId}`).then((r) => r.data.data),
+  createSettlement: (id, payload) =>
+    apiClient.post(`/groups/${id}/settlements`, payload).then((r) => r.data.data.settlement),
+  confirmSettlement: (id, sid, payload) =>
+    apiClient
+      .post(`/groups/${id}/settlements/${sid}/confirm`, payload)
+      .then((r) => r.data.data.settlement),
+  listMessages: (id, params) =>
+    apiClient.get(`/groups/${id}/messages`, { params }).then((r) => r.data.data.messages),
+  postMessage: (id, payload) =>
+    apiClient.post(`/groups/${id}/messages`, payload).then((r) => r.data.data.message),
+  createTripItem: (id, payload) =>
+    apiClient.post(`/groups/${id}/trip-items`, payload).then((r) => r.data.data.item),
+  updateTripItem: (id, itemId, payload) =>
+    apiClient.patch(`/groups/${id}/trip-items/${itemId}`, payload).then((r) => r.data.data.item),
+  removeTripItem: (id, itemId) =>
+    apiClient.delete(`/groups/${id}/trip-items/${itemId}`).then((r) => r.data.data),
+};
+

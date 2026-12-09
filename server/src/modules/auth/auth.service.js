@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { Account } from '../accounts/account.model.js';
 import { Category, DEFAULT_CATEGORIES } from '../categories/category.model.js';
+import { linkPendingPhoneInvites } from '../groups/groups.service.js';
 import { User } from '../users/user.model.js';
 import { RefreshToken } from './refreshToken.model.js';
 
@@ -61,10 +62,16 @@ export function getRefreshCookieOptions(expiresAt) {
   };
 }
 
-export async function registerUser({ name, email, password, currency }) {
+export async function registerUser({ name, email, username, phoneE164, password, currency }) {
   const existing = await User.exists({ email });
   if (existing) {
     throw ApiError.conflict('An account with this email already exists', 'EMAIL_IN_USE');
+  }
+  if (username && (await User.exists({ username }))) {
+    throw ApiError.conflict('This username is already taken', 'USERNAME_IN_USE');
+  }
+  if (phoneE164 && (await User.exists({ phoneE164 }))) {
+    throw ApiError.conflict('This phone number is already registered', 'PHONE_IN_USE');
   }
 
   const saltRounds = env.NODE_ENV === 'test' ? 4 : 12;
@@ -76,10 +83,11 @@ export async function registerUser({ name, email, password, currency }) {
 
   try {
     await session.withTransaction(async () => {
-      const [user] = await User.create(
-        [{ name, email, passwordHash, currency }],
-        { session }
-      );
+      const userDoc = { name, email, passwordHash, currency };
+      if (username) userDoc.username = username;
+      if (phoneE164) userDoc.phoneE164 = phoneE164;
+
+      const [user] = await User.create([userDoc], { session });
       createdUser = user;
 
       const categoryDocs = DEFAULT_CATEGORIES.map((cat) => ({
@@ -99,6 +107,10 @@ export async function registerUser({ name, email, password, currency }) {
         ],
         { session }
       );
+
+      if (phoneE164) {
+        await linkPendingPhoneInvites(user, session);
+      }
 
       tokens = await issueTokenPair(user, crypto.randomUUID(), session);
     });
@@ -190,6 +202,11 @@ export async function getUserProfile(userId) {
 
 export async function updateUserProfile(userId, updates) {
   const setPayload = { ...updates };
+  const unsetPayload = {};
+  if (setPayload.phoneE164 === '') {
+    delete setPayload.phoneE164;
+    unsetPayload.phoneE164 = 1;
+  }
   if (updates.notificationPrefs) {
     delete setPayload.notificationPrefs;
     for (const [k, v] of Object.entries(updates.notificationPrefs)) {
@@ -203,13 +220,20 @@ export async function updateUserProfile(userId, updates) {
     }
   }
 
-  const user = await User.findByIdAndUpdate(
-    userId,
-    { $set: setPayload },
-    { new: true, runValidators: true }
-  );
+  const updateDoc = { $set: setPayload };
+  if (Object.keys(unsetPayload).length > 0) {
+    updateDoc.$unset = unsetPayload;
+  }
+
+  const user = await User.findByIdAndUpdate(userId, updateDoc, {
+    new: true,
+    runValidators: true,
+  });
   if (!user) {
     throw ApiError.notFound('User not found', 'USER_NOT_FOUND');
+  }
+  if (updates.phoneE164) {
+    await linkPendingPhoneInvites(user);
   }
   return user.toJSON();
 }
