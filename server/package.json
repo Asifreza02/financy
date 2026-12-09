@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "worker": "node src/workers/notificationWorker.js",
+    "worker:dev": "node --watch src/workers/notificationWorker.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src tests"
@@ -14,12 +16,17 @@
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
+    "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "kafkajs": "^2.2.4",
     "mongoose": "^8.9.5",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.5",
+    "pdfjs-dist": "^6.5.438",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
     "pino-pretty": "^13.0.0",
@@ -34,4 +41,3 @@
     "vitest": "^3.0.4"
   }
 }
-

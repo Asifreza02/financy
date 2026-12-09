@@ -9,11 +9,15 @@ import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { globalRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
+import { asyncHandler } from './utils/asyncHandler.js';
 import accountsRoutes from './modules/accounts/accounts.routes.js';
 import analyticsRoutes from './modules/analytics/analytics.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import budgetsRoutes from './modules/budgets/budgets.routes.js';
 import categoriesRoutes from './modules/categories/categories.routes.js';
+import notificationsRoutes from './modules/notifications/notifications.routes.js';
+import statementsRoutes from './modules/statements/statements.routes.js';
+import subscriptionsRoutes from './modules/subscriptions/subscriptions.routes.js';
 import transactionsRoutes from './modules/transactions/transactions.routes.js';
 
 export function createApp() {
@@ -38,6 +42,7 @@ export function createApp() {
       credentials: true,
     })
   );
+  app.use('/api/v1/statements/commit', express.json({ limit: '512kb' }));
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use(globalRateLimiter);
@@ -54,26 +59,29 @@ export function createApp() {
     });
   });
 
-  app.get('/api/v1/ready', async (req, res) => {
-    const isConnected = mongoose.connection.readyState === 1;
-    if (!isConnected) {
-      return res.status(503).json({
-        success: false,
-        error: {
-          code: 'DB_UNAVAILABLE',
-          message: 'Database connection is not ready',
-          requestId: res.locals.requestId,
-        },
-      });
-    }
+  app.get(
+    '/api/v1/ready',
+    asyncHandler(async (req, res) => {
+      const isConnected = mongoose.connection.readyState === 1;
+      if (!isConnected) {
+        return res.status(503).json({
+          success: false,
+          error: {
+            code: 'DB_UNAVAILABLE',
+            message: 'Database connection is not ready',
+            requestId: res.locals.requestId,
+          },
+        });
+      }
 
-    await mongoose.connection.db.admin().ping();
-    return res.status(200).json({
-      success: true,
-      data: { status: 'ready', db: 'connected' },
-      requestId: res.locals.requestId,
-    });
-  });
+      await mongoose.connection.db.admin().ping();
+      return res.status(200).json({
+        success: true,
+        data: { status: 'ready', db: 'connected' },
+        requestId: res.locals.requestId,
+      });
+    })
+  );
 
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/accounts', accountsRoutes);
@@ -81,6 +89,9 @@ export function createApp() {
   app.use('/api/v1/transactions', transactionsRoutes);
   app.use('/api/v1/budgets', budgetsRoutes);
   app.use('/api/v1/analytics', analyticsRoutes);
+  app.use('/api/v1/statements', statementsRoutes);
+  app.use('/api/v1/subscriptions', subscriptionsRoutes);
+  app.use('/api/v1/notifications', notificationsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

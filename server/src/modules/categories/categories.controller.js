@@ -17,3 +17,8 @@ export const remove = asyncHandler(async (req, res) => {
   return sendSuccess(res, { data: result });
 });
 
+export const predict = asyncHandler(async (req, res) => {
+  const prediction = await categoriesService.predictCategoryForUser(req.user.id, req.query);
+  return sendSuccess(res, { data: prediction });
+});
+

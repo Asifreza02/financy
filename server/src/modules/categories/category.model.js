@@ -53,9 +53,12 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Utilities', type: 'expense', color: '#8b5cf6', isDefault: true },
   { name: 'Subscriptions', type: 'expense', color: '#ec4899', isDefault: true },
   { name: 'Healthcare', type: 'expense', color: '#ef4444', isDefault: true },
+  { name: 'Shopping', type: 'expense', color: '#f97316', isDefault: true },
+  { name: 'Other', type: 'expense', color: '#64748b', isDefault: true },
   { name: 'Salary', type: 'income', color: '#059669', isDefault: true },
   { name: 'Freelance', type: 'income', color: '#0ea5e9', isDefault: true },
   { name: 'Investments', type: 'income', color: '#14b8a6', isDefault: true },
+  { name: 'Other Income', type: 'income', color: '#64748b', isDefault: true },
 ];
 
 export const Category = mongoose.model('Category', categorySchema);

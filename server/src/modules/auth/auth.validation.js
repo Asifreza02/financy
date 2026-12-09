@@ -28,6 +28,46 @@ export const updateProfileSchema = {
     .object({
       name: z.string().trim().min(2).max(60).optional(),
       currency: z.enum(['USD', 'EUR', 'GBP', 'INR']).optional(),
+      timezone: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .refine((tz) => {
+          try {
+            Intl.DateTimeFormat(undefined, { timeZone: tz });
+            return true;
+          } catch {
+            return false;
+          }
+        }, 'Invalid IANA timezone')
+        .optional(),
+      phoneE164: z
+        .string()
+        .trim()
+        .refine(
+          (val) => val === '' || /^\+[1-9]\d{6,14}$/.test(val),
+          'Phone must be in E.164 format (e.g. +919876543210)'
+        )
+        .optional(),
+      telegramChatId: z.string().trim().max(64).optional(),
+      notificationPrefs: z
+        .object({
+          inAppEnabled: z.boolean().optional(),
+          emailEnabled: z.boolean().optional(),
+          telegramEnabled: z.boolean().optional(),
+          whatsappEnabled: z.boolean().optional(),
+          quietHours: z
+            .object({
+              enabled: z.boolean().optional(),
+              startHour: z.number().int().min(0).max(23).optional(),
+              endHour: z.number().int().min(0).max(23).optional(),
+            })
+            .strict()
+            .optional(),
+        })
+        .strict()
+        .optional(),
     })
     .strict()
     .refine((data) => Object.keys(data).length > 0, {

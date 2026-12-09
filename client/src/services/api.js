@@ -25,6 +25,10 @@ export const categoriesApi = {
     apiClient
       .get('/categories', { params: type ? { type } : undefined })
       .then((r) => r.data.data.categories),
+  predict: (description, type = 'expense') =>
+    apiClient
+      .get('/categories/predict', { params: { description, type } })
+      .then((r) => r.data.data),
   create: (payload) => apiClient.post('/categories', payload).then((r) => r.data.data.category),
   remove: (id) => apiClient.delete(`/categories/${id}`).then((r) => r.data.data),
 };
@@ -51,5 +55,53 @@ export const analyticsApi = {
     apiClient.get('/analytics/overview', { params: { month } }).then((r) => r.data.data),
   trends: (months = 6) =>
     apiClient.get('/analytics/trends', { params: { months } }).then((r) => r.data.data.trends),
+};
+
+export const statementsApi = {
+  parse: (accountId, file, password = '') => {
+    const formData = new FormData();
+    formData.append('accountId', accountId);
+    formData.append('statement', file);
+    if (password) {
+      formData.append('password', password);
+    }
+    return apiClient
+      .post('/statements/parse', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data.data);
+  },
+  commit: (payload) => apiClient.post('/statements/commit', payload).then((r) => r.data.data),
+};
+
+export const subscriptionsApi = {
+  list: (params) => apiClient.get('/subscriptions', { params }).then((r) => r.data.data),
+  reminders: () => apiClient.get('/subscriptions/reminders').then((r) => r.data.data),
+  create: (payload) =>
+    apiClient.post('/subscriptions', payload).then((r) => r.data.data.subscription),
+  update: (id, payload) =>
+    apiClient.patch(`/subscriptions/${id}`, payload).then((r) => r.data.data.subscription),
+  remove: (id) => apiClient.delete(`/subscriptions/${id}`).then((r) => r.data.data),
+  pay: (id, payload = {}) =>
+    apiClient.post(`/subscriptions/${id}/pay`, payload).then((r) => r.data.data),
+  skip: (id) =>
+    apiClient.post(`/subscriptions/${id}/skip`).then((r) => r.data.data.subscription),
+  snooze: (id, days = 1) =>
+    apiClient.post(`/subscriptions/${id}/snooze`, { days }).then((r) => r.data.data.reminder),
+  dismiss: (id) =>
+    apiClient.post(`/subscriptions/${id}/dismiss`).then((r) => r.data.data.reminder),
+};
+
+export const notificationsApi = {
+  list: (unreadOnly = false) =>
+    apiClient
+      .get('/notifications', { params: { unreadOnly: String(unreadOnly) } })
+      .then((r) => r.data.data),
+  markRead: (id) =>
+    apiClient.patch(`/notifications/${id}/read`).then((r) => r.data.data.notification),
+  markAllRead: () => apiClient.post('/notifications/read-all').then((r) => r.data.data),
+  deliveries: () => apiClient.get('/notifications/deliveries').then((r) => r.data.data.deliveries),
+  sendTest: (channel) => apiClient.post('/notifications/test', { channel }).then((r) => r.data.data),
+  sweep: () => apiClient.post('/notifications/sweep').then((r) => r.data.data),
 };
 

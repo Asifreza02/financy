@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
+  Bell,
   PiggyBank,
   Repeat,
   Wallet,
@@ -20,7 +21,7 @@ import {
 } from 'recharts';
 import { Link } from 'react-router-dom';
 import { AlertBanner, Badge, Card, LoadingSpinner } from '../../components/ui/Primitives.jsx';
-import { analyticsApi, budgetsApi } from '../../services/api.js';
+import { analyticsApi, budgetsApi, subscriptionsApi } from '../../services/api.js';
 import {
   formatCents,
   formatMonthLabel,
@@ -49,6 +50,11 @@ export function DashboardPage() {
     queryFn: () => budgetsApi.list(month),
   });
 
+  const remindersQuery = useQuery({
+    queryKey: ['subscriptions', 'reminders'],
+    queryFn: () => subscriptionsApi.reminders(),
+  });
+
   if (overviewQuery.isLoading || trendsQuery.isLoading) {
     return <LoadingSpinner label="Loading financial overview..." />;
   }
@@ -65,6 +71,8 @@ export function DashboardPage() {
   }));
   const budgets = budgetsQuery.data?.budgets || [];
   const alertBudgets = budgets.filter((b) => b.status !== 'HEALTHY');
+  const reminders = remindersQuery.data?.reminders || [];
+  const reminderCounts = remindersQuery.data?.counts || { total: 0, overdue: 0 };
 
   return (
     <div className="space-y-6">
@@ -146,6 +154,29 @@ export function DashboardPage() {
           </p>
         </Card>
       </div>
+
+      {/* Bill & Subscription Reminder Strip */}
+      {reminders.length > 0 && (
+        <Card className="p-4 border-indigo-200 bg-indigo-50/60">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-indigo-950 text-sm font-medium">
+              <Bell className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>
+                {reminderCounts.total} upcoming/due bill or subscription reminder(s)
+                {reminderCounts.overdue > 0 ? ` (${reminderCounts.overdue} overdue)` : ''}:{' '}
+                <strong>{reminders[0].name}</strong> (
+                {formatCents(reminders[0].amountCents, currency)}).
+              </span>
+            </div>
+            <Link
+              to="/subscriptions"
+              className="text-xs font-semibold text-indigo-700 hover:underline"
+            >
+              Manage bills &rarr;
+            </Link>
+          </div>
+        </Card>
+      )}
 
       {/* Budget Alert Strip */}
       {alertBudgets.length > 0 && (

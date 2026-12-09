@@ -19,6 +19,17 @@ export function errorHandler(err, req, res, _next) {
     code = err.code;
     message = err.message;
     details = err.details;
+  } else if (err?.name === 'MulterError') {
+    statusCode = 400;
+    code = err.code === 'LIMIT_FILE_SIZE' ? 'FILE_TOO_LARGE' : 'FILE_UPLOAD_ERROR';
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Statement file must be 5MB or smaller'
+        : err.message;
+  } else if (err?.type === 'entity.too.large') {
+    statusCode = 413;
+    code = 'PAYLOAD_TOO_LARGE';
+    message = 'Request payload exceeds the maximum allowed size';
   } else if (err?.type === 'entity.parse.failed') {
     statusCode = 400;
     code = 'INVALID_JSON';

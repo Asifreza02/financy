@@ -26,6 +26,35 @@ const userSchema = new mongoose.Schema(
       enum: ['USD', 'EUR', 'GBP', 'INR'],
       default: 'USD',
     },
+    timezone: {
+      type: String,
+      trim: true,
+      maxlength: 64,
+      default: 'UTC',
+    },
+    phoneE164: {
+      type: String,
+      trim: true,
+      maxlength: 20,
+      default: '',
+    },
+    telegramChatId: {
+      type: String,
+      trim: true,
+      maxlength: 64,
+      default: '',
+    },
+    notificationPrefs: {
+      inAppEnabled: { type: Boolean, default: true },
+      emailEnabled: { type: Boolean, default: true },
+      telegramEnabled: { type: Boolean, default: false },
+      whatsappEnabled: { type: Boolean, default: false },
+      quietHours: {
+        enabled: { type: Boolean, default: false },
+        startHour: { type: Number, min: 0, max: 23, default: 22 },
+        endHour: { type: Number, min: 0, max: 23, default: 7 },
+      },
+    },
   },
   {
     timestamps: true,

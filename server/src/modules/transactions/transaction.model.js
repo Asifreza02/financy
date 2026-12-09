@@ -57,6 +57,19 @@ const transactionSchema = new mongoose.Schema(
       enum: ['none', 'weekly', 'monthly', 'yearly'],
       default: 'none',
     },
+    importHash: {
+      type: String,
+      default: undefined,
+    },
+    subscriptionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Subscription',
+      default: undefined,
+    },
+    subscriptionCycleKey: {
+      type: String,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -75,6 +88,17 @@ transactionSchema.index({ userId: 1, occurredAt: -1 });
 transactionSchema.index({ userId: 1, categoryId: 1, occurredAt: -1 });
 transactionSchema.index({ userId: 1, accountId: 1, occurredAt: -1 });
 transactionSchema.index({ userId: 1, type: 1, occurredAt: -1 });
+transactionSchema.index({ userId: 1, importHash: 1 }, { sparse: true });
+transactionSchema.index(
+  { userId: 1, subscriptionId: 1, subscriptionCycleKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      subscriptionId: { $exists: true },
+      subscriptionCycleKey: { $exists: true },
+    },
+  }
+);
 
 export const Transaction = mongoose.model('Transaction', transactionSchema);
 

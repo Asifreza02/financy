@@ -22,6 +22,14 @@ const BudgetsPage = lazy(() =>
 const AccountsPage = lazy(() =>
   import('../features/accounts/AccountsPage.jsx').then((m) => ({ default: m.AccountsPage }))
 );
+const ImportPage = lazy(() =>
+  import('../features/statements/ImportPage.jsx').then((m) => ({ default: m.ImportPage }))
+);
+const SubscriptionsPage = lazy(() =>
+  import('../features/subscriptions/SubscriptionsPage.jsx').then((m) => ({
+    default: m.SubscriptionsPage,
+  }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +83,8 @@ export function App() {
                 >
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/transactions" element={<TransactionsPage />} />
+                  <Route path="/import" element={<ImportPage />} />
+                  <Route path="/subscriptions" element={<SubscriptionsPage />} />
                   <Route path="/budgets" element={<BudgetsPage />} />
                   <Route path="/accounts" element={<AccountsPage />} />
                 </Route>

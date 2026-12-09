@@ -1,6 +1,7 @@
 import { ApiError } from '../../utils/ApiError.js';
 import { Budget } from '../budgets/budget.model.js';
 import { Transaction } from '../transactions/transaction.model.js';
+import { buildCategoryHistoryIndex, predictCategory } from './categoryPredictor.js';
 import { Category } from './category.model.js';
 
 export async function listCategories(userId, type) {
@@ -41,5 +42,33 @@ export async function deleteCategory(userId, categoryId) {
 
   await Category.deleteOne({ _id: categoryId, userId });
   return { deletedId: categoryId };
+}
+
+export async function predictCategoryForUser(userId, { description, type }) {
+  const [categories, recentHistory] = await Promise.all([
+    Category.find({ userId, type }).sort({ name: 1 }).lean(),
+    Transaction.find({ userId, type })
+      .sort({ occurredAt: -1 })
+      .limit(500)
+      .select('description type categoryId')
+      .lean(),
+  ]);
+
+  const formatted = categories.map((c) => ({
+    id: c._id.toString(),
+    name: c.name,
+    type: c.type,
+    color: c.color,
+  }));
+
+  const historyIndex = buildCategoryHistoryIndex(recentHistory);
+  const prediction = predictCategory(description, type, formatted, { historyIndex });
+
+  return {
+    categoryId: prediction.category?.id || '',
+    category: prediction.category,
+    confidence: prediction.confidence,
+    matchReason: prediction.matchReason,
+  };
 }
 

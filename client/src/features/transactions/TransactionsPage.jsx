@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Plus, Repeat, Search, Trash2 } from 'lucide-react';
+import { Download, FileUp, Pencil, Plus, Repeat, Search, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import {
   AlertBanner,
@@ -16,6 +17,7 @@ import {
   categoriesApi,
   transactionsApi,
 } from '../../services/api.js';
+import { predictCategoryClient } from '../../utils/categoryPredictor.js';
 import {
   formatCents,
   formatDateShort,
@@ -30,7 +32,7 @@ const txnFormSchema = z.object({
   categoryId: z.string().min(1, 'Select a category'),
   amount: z
     .string()
-    .refine((val) => Number(val) > 0 && Number.isFinite(Number(val)), 'Enter an amount > 0'),
+    .refine((val) => parseMajorToCents(val) >= 1, 'Enter an amount >= 0.01'),
   description: z.string().trim().min(1, 'Description is required').max(140),
   occurredAt: z.string().min(1, 'Date is required'),
   isRecurring: z.boolean().default(false),
@@ -55,6 +57,8 @@ export function TransactionsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTxn, setEditingTxn] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [categoryManuallyEdited, setCategoryManuallyEdited] = useState(false);
+  const [predictionReason, setPredictionReason] = useState('');
 
   const queryParams = useMemo(() => {
     const clean = { page: filters.page, limit: filters.limit };
@@ -128,14 +132,51 @@ export function TransactionsPage() {
   });
 
   const selectedType = watch('type');
+  const watchedDescription = watch('description');
   const isRecurring = watch('isRecurring');
   const accounts = accountsQuery.data || [];
-  const categories = categoriesQuery.data || [];
+  const categories = useMemo(() => categoriesQuery.data || [], [categoriesQuery.data]);
   const filteredCategories = categories.filter((c) => c.type === selectedType);
+
+  useEffect(() => {
+    if (!modalOpen || editingTxn || categoryManuallyEdited) return undefined;
+    const desc = (watchedDescription || '').trim();
+    if (desc.length < 2) {
+      setPredictionReason('');
+      return undefined;
+    }
+
+    const localPred = predictCategoryClient(desc, selectedType, categories);
+    if (localPred.category?.id && localPred.confidence !== 'low') {
+      setValue('categoryId', localPred.category.id, { shouldValidate: true });
+      setPredictionReason(localPred.matchReason);
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const remote = await categoriesApi.predict(desc, selectedType);
+        if (cancelled || !remote?.categoryId) return;
+        if (remote.confidence !== 'low' || !localPred.category?.id) {
+          setValue('categoryId', remote.categoryId, { shouldValidate: true });
+          setPredictionReason(remote.matchReason || '');
+        }
+      } catch {
+        // Silent fallback to client-side keyword prediction
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [modalOpen, editingTxn, categoryManuallyEdited, watchedDescription, selectedType, categories, setValue]);
 
   function openCreateModal() {
     setEditingTxn(null);
     setActionError('');
+    setCategoryManuallyEdited(false);
+    setPredictionReason('');
     const defaultAcc = accounts[0]?.id || '';
     const defaultCat = categories.find((c) => c.type === 'expense')?.id || '';
     reset({
@@ -155,6 +196,8 @@ export function TransactionsPage() {
   function openEditModal(txn) {
     setEditingTxn(txn);
     setActionError('');
+    setCategoryManuallyEdited(true);
+    setPredictionReason('');
     reset({
       type: txn.type,
       accountId: txn.accountId,
@@ -216,7 +259,14 @@ export function TransactionsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/import"
+            className="inline-flex items-center gap-2 px-3.5 py-2 border border-slate-300 bg-white text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50"
+          >
+            <FileUp className="w-4 h-4" />
+            Import CSV / PDF
+          </Link>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -343,7 +393,7 @@ export function TransactionsPage() {
                     </td>
                     <td
                       className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${
-                        txn.type === 'income' ? 'text-emerald-600' : 'text-slate-900'
+                        txn.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
                       }`}
                     >
                       {txn.type === 'income' ? '+' : '-'}
@@ -417,8 +467,16 @@ export function TransactionsPage() {
               <select
                 {...register('type', {
                   onChange: (e) => {
-                    const nextCat = categories.find((c) => c.type === e.target.value);
-                    setValue('categoryId', nextCat?.id || '');
+                    setCategoryManuallyEdited(false);
+                    const nextType = e.target.value;
+                    const pred = predictCategoryClient(
+                      watchedDescription || '',
+                      nextType,
+                      categories
+                    );
+                    const fallbackCat = categories.find((c) => c.type === nextType);
+                    setValue('categoryId', pred.category?.id || fallbackCat?.id || '');
+                    setPredictionReason(pred.confidence !== 'low' ? pred.matchReason : '');
                   },
                 })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -464,7 +522,12 @@ export function TransactionsPage() {
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Category</label>
               <select
-                {...register('categoryId')}
+                {...register('categoryId', {
+                  onChange: () => {
+                    setCategoryManuallyEdited(true);
+                    setPredictionReason('');
+                  },
+                })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
                 {filteredCategories.map((cat) => (
@@ -473,6 +536,13 @@ export function TransactionsPage() {
                   </option>
                 ))}
               </select>
+              {predictionReason && !categoryManuallyEdited && (
+                <p className="mt-1 text-[11px] font-medium text-indigo-600">
+                  {predictionReason === 'history'
+                    ? 'Auto-predicted from your history'
+                    : 'Auto-predicted from description'}
+                </p>
+              )}
             </div>
           </div>
 

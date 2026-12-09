@@ -189,9 +189,23 @@ export async function getUserProfile(userId) {
 }
 
 export async function updateUserProfile(userId, updates) {
+  const setPayload = { ...updates };
+  if (updates.notificationPrefs) {
+    delete setPayload.notificationPrefs;
+    for (const [k, v] of Object.entries(updates.notificationPrefs)) {
+      if (k === 'quietHours' && v && typeof v === 'object') {
+        for (const [qk, qv] of Object.entries(v)) {
+          setPayload[`notificationPrefs.quietHours.${qk}`] = qv;
+        }
+      } else if (v !== undefined) {
+        setPayload[`notificationPrefs.${k}`] = v;
+      }
+    }
+  }
+
   const user = await User.findByIdAndUpdate(
     userId,
-    { $set: updates },
+    { $set: setPayload },
     { new: true, runValidators: true }
   );
   if (!user) {

@@ -5,7 +5,9 @@
   "description": "Financy - Personal Cashflow & Budget Guardrails (MERN Stack)",
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:all": "concurrently -n API,WORKER,WEB -c cyan,yellow,magenta \"npm --prefix server run dev\" \"npm --prefix server run worker:dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",
+    "dev:worker": "npm --prefix server run worker:dev",
     "dev:client": "npm --prefix client run dev",
     "test": "npm --prefix server test && npm --prefix client test",
     "test:server": "npm --prefix server test",

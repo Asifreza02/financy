@@ -28,6 +28,27 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default(
     isTest ? 'silent' : 'info'
   ),
+  KAFKA_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  KAFKA_BROKERS: z.string().default('localhost:9092'),
+  KAFKA_CLIENT_ID: z.string().default('financy-notifications'),
+  SMTP_HOST: z.string().default('127.0.0.1'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  SMTP_FROM: z.string().default('Financy Reminders <reminders@financy.local>'),
+  MESSAGING_PROVIDER: z.enum(['mock', 'telegram', 'meta_cloud']).default('mock'),
+  TELEGRAM_BOT_TOKEN: z.string().default(''),
+  META_WA_TOKEN: z.string().default(''),
+  META_WA_PHONE_NUMBER_ID: z.string().default(''),
+  META_WA_TEMPLATE_NAME: z.string().default('bill_payment_reminder'),
+  REMINDER_POLL_INTERVAL_MS: z.coerce.number().int().min(5000).default(60000),
 });
 
 const parsed = envSchema.safeParse(process.env);

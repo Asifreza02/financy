@@ -31,3 +31,12 @@ export const categoryIdParamSchema = {
     .strict(),
 };
 
+export const predictCategorySchema = {
+  query: z
+    .object({
+      description: z.string().trim().max(140).default(''),
+      type: z.enum(['income', 'expense']).default('expense'),
+    })
+    .strict(),
+};
+

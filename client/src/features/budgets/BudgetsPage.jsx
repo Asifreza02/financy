@@ -25,7 +25,7 @@ const budgetFormSchema = z.object({
   categoryId: z.string().min(1, 'Select an expense category'),
   limit: z
     .string()
-    .refine((val) => Number(val) > 0 && Number.isFinite(Number(val)), 'Limit must be > 0'),
+    .refine((val) => parseMajorToCents(val) >= 1, 'Limit must be >= 0.01'),
 });
 
 const STATUS_BADGE = {
