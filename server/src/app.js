@@ -1,0 +1,90 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import pinoHttp from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
+import { globalRateLimiter } from './middlewares/rateLimit.middleware.js';
+import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
+import accountsRoutes from './modules/accounts/accounts.routes.js';
+import analyticsRoutes from './modules/analytics/analytics.routes.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import budgetsRoutes from './modules/budgets/budgets.routes.js';
+import categoriesRoutes from './modules/categories/categories.routes.js';
+import transactionsRoutes from './modules/transactions/transactions.routes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.use(requestIdMiddleware);
+
+  if (env.NODE_ENV !== 'test') {
+    app.use(
+      pinoHttp({
+        logger,
+        genReqId: (req) => req.id,
+      })
+    );
+  }
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CLIENT_ORIGIN.split(',').map((o) => o.trim()),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '16kb' }));
+  app.use(cookieParser());
+  app.use(globalRateLimiter);
+
+  app.get('/api/v1/health', (req, res) => {
+    res.status(200).json({
+      success: true,
+      data: {
+        status: 'ok',
+        uptimeSeconds: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+      },
+      requestId: res.locals.requestId,
+    });
+  });
+
+  app.get('/api/v1/ready', async (req, res) => {
+    const isConnected = mongoose.connection.readyState === 1;
+    if (!isConnected) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'DB_UNAVAILABLE',
+          message: 'Database connection is not ready',
+          requestId: res.locals.requestId,
+        },
+      });
+    }
+
+    await mongoose.connection.db.admin().ping();
+    return res.status(200).json({
+      success: true,
+      data: { status: 'ready', db: 'connected' },
+      requestId: res.locals.requestId,
+    });
+  });
+
+  app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/accounts', accountsRoutes);
+  app.use('/api/v1/categories', categoriesRoutes);
+  app.use('/api/v1/transactions', transactionsRoutes);
+  app.use('/api/v1/budgets', budgetsRoutes);
+  app.use('/api/v1/analytics', analyticsRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+

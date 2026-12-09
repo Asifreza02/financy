@@ -1,0 +1,89 @@
+import { lazy, Suspense } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell.jsx';
+import { LoadingSpinner } from '../components/ui/Primitives.jsx';
+import { useAuth } from '../features/auth/authContext.js';
+import { AuthPage } from '../features/auth/AuthPage.jsx';
+import { AuthProvider } from '../features/auth/AuthProvider.jsx';
+import { ErrorBoundary } from './ErrorBoundary.jsx';
+
+const DashboardPage = lazy(() =>
+  import('../features/dashboard/DashboardPage.jsx').then((m) => ({ default: m.DashboardPage }))
+);
+const TransactionsPage = lazy(() =>
+  import('../features/transactions/TransactionsPage.jsx').then((m) => ({
+    default: m.TransactionsPage,
+  }))
+);
+const BudgetsPage = lazy(() =>
+  import('../features/budgets/BudgetsPage.jsx').then((m) => ({ default: m.BudgetsPage }))
+);
+const AccountsPage = lazy(() =>
+  import('../features/accounts/AccountsPage.jsx').then((m) => ({ default: m.AccountsPage }))
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30 * 1000,
+      retry: (failureCount, error) => {
+        const status = error?.response?.status;
+        if (status && status >= 400 && status < 500) return false;
+        return failureCount < 2;
+      },
+    },
+  },
+});
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, isInitializing } = useAuth();
+  if (isInitializing) return <LoadingSpinner label="Restoring session..." />;
+  if (!isAuthenticated) return <Navigate to="/auth" replace />;
+  return children;
+}
+
+function PublicOnlyRoute({ children }) {
+  const { isAuthenticated, isInitializing } = useAuth();
+  if (isInitializing) return <LoadingSpinner label="Loading Financy..." />;
+  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <Suspense fallback={<LoadingSpinner label="Loading page..." />}>
+              <Routes>
+                <Route
+                  path="/auth"
+                  element={
+                    <PublicOnlyRoute>
+                      <AuthPage />
+                    </PublicOnlyRoute>
+                  }
+                />
+                <Route
+                  element={
+                    <ProtectedRoute>
+                      <AppShell />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/transactions" element={<TransactionsPage />} />
+                  <Route path="/budgets" element={<BudgetsPage />} />
+                  <Route path="/accounts" element={<AccountsPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  );
+}
