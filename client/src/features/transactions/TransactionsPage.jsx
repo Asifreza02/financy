@@ -24,20 +24,19 @@ import {
   getErrorMessage,
   parseMajorToCents,
 } from '../../utils/format.js';
+import { isoDateSchema, positiveMoneySchema } from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 const txnFormSchema = z.object({
   type: z.enum(['expense', 'income']),
   accountId: z.string().min(1, 'Select an account'),
   categoryId: z.string().min(1, 'Select a category'),
-  amount: z
-    .string()
-    .refine((val) => parseMajorToCents(val) >= 1, 'Enter an amount >= 0.01'),
-  description: z.string().trim().min(1, 'Description is required').max(140),
-  occurredAt: z.string().min(1, 'Date is required'),
+  amount: positiveMoneySchema('Amount'),
+  description: z.string().trim().min(1, 'Description is required').max(140, 'Description is max 140 characters'),
+  occurredAt: isoDateSchema,
   isRecurring: z.boolean().default(false),
   recurringInterval: z.enum(['none', 'weekly', 'monthly', 'yearly']).default('none'),
-  notes: z.string().max(500).optional(),
+  notes: z.string().max(500, 'Notes are max 500 characters').optional(),
 });
 
 export function TransactionsPage() {
@@ -458,7 +457,7 @@ export function TransactionsPage() {
         onClose={() => setModalOpen(false)}
         title={editingTxn ? 'Edit Transaction' : 'New Transaction'}
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <AlertBanner message={actionError} />
 
           <div className="grid grid-cols-2 gap-3">
@@ -517,6 +516,9 @@ export function TransactionsPage() {
                   </option>
                 ))}
               </select>
+              {errors.accountId && (
+                <p className="mt-1 text-xs text-rose-600">{errors.accountId.message}</p>
+              )}
             </div>
 
             <div>
@@ -543,6 +545,9 @@ export function TransactionsPage() {
                     : 'Auto-predicted from description'}
                 </p>
               )}
+              {errors.categoryId && (
+                <p className="mt-1 text-xs text-rose-600">{errors.categoryId.message}</p>
+              )}
             </div>
           </div>
 
@@ -567,6 +572,9 @@ export function TransactionsPage() {
                 {...register('occurredAt')}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {errors.occurredAt && (
+                <p className="mt-1 text-xs text-rose-600">{errors.occurredAt.message}</p>
+              )}
             </div>
 
             <label className="flex items-center gap-2 py-2 text-sm text-slate-700 cursor-pointer">
@@ -598,6 +606,9 @@ export function TransactionsPage() {
               {...register('notes')}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            {errors.notes && (
+              <p className="mt-1 text-xs text-rose-600">{errors.notes.message}</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

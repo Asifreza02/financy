@@ -19,13 +19,12 @@ import {
   getErrorMessage,
   parseMajorToCents,
 } from '../../utils/format.js';
+import { positiveMoneySchema } from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 const budgetFormSchema = z.object({
   categoryId: z.string().min(1, 'Select an expense category'),
-  limit: z
-    .string()
-    .refine((val) => parseMajorToCents(val) >= 1, 'Limit must be >= 0.01'),
+  limit: positiveMoneySchema('Monthly limit'),
 });
 
 const STATUS_BADGE = {
@@ -213,7 +212,7 @@ export function BudgetsPage() {
         onClose={() => setModalOpen(false)}
         title={`Set Budget for ${formatMonthLabel(month)}`}
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <AlertBanner message={errorMsg} />
 
           <div>

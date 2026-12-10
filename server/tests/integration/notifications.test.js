@@ -119,4 +119,19 @@ describe('Multi-Offset Notification Service API (1h / 6h / 12h / 24h)', () => {
     expect(testRes.status).toBe(200);
     expect(testRes.body.data.status).toBe('sent');
   });
+
+  it('rejects out-of-range query limits and unexpected body fields on notifications endpoints', async () => {
+    const { token } = await setupUserWithChannels();
+
+    const badLimit = await request(app)
+      .get('/api/v1/notifications/deliveries?limit=999')
+      .set('Authorization', `Bearer ${token}`);
+    expect(badLimit.status).toBe(400);
+
+    const badReadAllBody = await request(app)
+      .post('/api/v1/notifications/read-all')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ unexpected: true });
+    expect(badReadAllBody.status).toBe(400);
+  });
 });

@@ -20,14 +20,20 @@ import {
 } from '../../components/ui/Primitives.jsx';
 import { authApi, groupsApi } from '../../services/api.js';
 import { formatCents, getErrorMessage, parseMajorToCents } from '../../utils/format.js';
+import {
+  getFirstZodError,
+  nonNegativeMoneySchema,
+  optionalPhoneE164Schema,
+  optionalUsernameSchema,
+} from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 const groupFormSchema = z.object({
   kind: z.enum(['split_group', 'trip', 'household']),
-  name: z.string().trim().min(1, 'Name is required').max(80),
-  description: z.string().trim().max(400).optional(),
-  destination: z.string().trim().max(100).optional(),
-  budget: z.string().optional(),
+  name: z.string().trim().min(1, 'Name is required').max(80, 'Name is max 80 characters'),
+  description: z.string().trim().max(400, 'Description is max 400 characters').optional(),
+  destination: z.string().trim().max(100, 'Destination is max 100 characters').optional(),
+  budget: nonNegativeMoneySchema('Trip budget').optional(),
 });
 
 export function GroupsPage() {
@@ -122,10 +128,20 @@ export function GroupsPage() {
 
   function onIdentitySubmit(e) {
     e.preventDefault();
-    const payload = {};
-    const cleanU = usernameInput.trim().replace(/^@/, '').toLowerCase();
-    if (cleanU) payload.username = cleanU;
-    payload.phoneE164 = phoneInput.trim();
+    const rawU = usernameInput.trim().replace(/^@/, '');
+    const parsedU = optionalUsernameSchema.safeParse(rawU);
+    if (!parsedU.success) {
+      setErrorMsg(getFirstZodError(parsedU));
+      return;
+    }
+    const parsedP = optionalPhoneE164Schema.safeParse(phoneInput);
+    if (!parsedP.success) {
+      setErrorMsg(getFirstZodError(parsedP));
+      return;
+    }
+    setErrorMsg('');
+    const payload = { phoneE164: parsedP.data };
+    if (parsedU.data) payload.username = parsedU.data;
     identityMutation.mutate(payload);
   }
 
@@ -272,7 +288,7 @@ export function GroupsPage() {
         onClose={() => setCreateOpen(false)}
         title="Create Group or Trip"
       >
-        <form onSubmit={handleSubmit(onCreateSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onCreateSubmit)} noValidate className="space-y-4">
           <AlertBanner message={errorMsg} />
 
           <div>
@@ -320,6 +336,9 @@ export function GroupsPage() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   placeholder="Goa, Manali..."
                 />
+                {errors.destination && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.destination.message}</p>
+                )}
               </div>
               <div>
                 <label
@@ -337,6 +356,9 @@ export function GroupsPage() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   placeholder="15000.00"
                 />
+                {errors.budget && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.budget.message}</p>
+                )}
               </div>
             </div>
           )}
@@ -351,6 +373,9 @@ export function GroupsPage() {
               {...register('description')}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            {errors.description && (
+              <p className="mt-1 text-xs text-rose-600">{errors.description.message}</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -378,7 +403,7 @@ export function GroupsPage() {
         onClose={() => setIdentityOpen(false)}
         title="Your Handle & Phone Number"
       >
-        <form onSubmit={onIdentitySubmit} className="space-y-4">
+        <form onSubmit={onIdentitySubmit} noValidate className="space-y-4">
           <AlertBanner message={errorMsg} />
           <div>
             <label htmlFor="id-username" className="block text-sm font-medium text-slate-700 mb-1">

@@ -28,6 +28,13 @@ import {
   getErrorMessage,
   parseMajorToCents,
 } from '../../utils/format.js';
+import {
+  getFirstZodError,
+  memberIdentifierSchema,
+  nonNegativeMoneySchema,
+  positiveMoneySchema,
+  validateSplitParticipants,
+} from '../../utils/validation.js';
 
 export function GroupDetailPage() {
   const { id: groupId } = useParams();
@@ -250,28 +257,64 @@ export function GroupDetailPage() {
 
   function handleSplitSubmit(e) {
     e.preventDefault();
-    const totalAmountCents = parseMajorToCents(expAmount);
-    if (totalAmountCents <= 0) {
-      setErrorMsg('Enter an amount >= 0.01');
+    const cleanTitle = expTitle.trim();
+    if (!cleanTitle || cleanTitle.length > 140) {
+      setErrorMsg('Description is required (max 140 characters).');
       return;
     }
-    if (expSelectedKeys.length === 0) {
-      setErrorMsg('Select at least one participant.');
+    const amtCheck = positiveMoneySchema('Total amount').safeParse(expAmount);
+    if (!amtCheck.success) {
+      setErrorMsg(getFirstZodError(amtCheck));
       return;
     }
+    if (!expPaidBy) {
+      setErrorMsg('Select who paid for this bill.');
+      return;
+    }
+    const totalAmountCents = parseMajorToCents(amtCheck.data);
 
-    const participants = expSelectedKeys.map((key) => {
-      const raw = expCustomValues[key];
-      if (expMethod === 'exact') return { memberKey: key, amountCents: parseMajorToCents(raw) };
-      if (expMethod === 'percent') {
-        return { memberKey: key, percentBps: Math.round((Number(raw) || 0) * 100) };
+    const checkList = [];
+    const participants = [];
+    for (const key of expSelectedKeys) {
+      const rawStr = String(expCustomValues[key] ?? '').trim();
+      if (expMethod === 'exact') {
+        const nonNegCheck = nonNegativeMoneySchema('Exact share').safeParse(rawStr);
+        if (!nonNegCheck.success || rawStr === '') {
+          setErrorMsg(
+            rawStr === '' ? 'Enter exact amount for each participant' : getFirstZodError(nonNegCheck)
+          );
+          return;
+        }
+        const cents = parseMajorToCents(rawStr);
+        checkList.push({ exactCents: cents });
+        participants.push({ memberKey: key, amountCents: cents });
+      } else if (expMethod === 'percent') {
+        const pct = rawStr === '' ? NaN : Number(rawStr);
+        checkList.push({ percent: pct });
+        participants.push({ memberKey: key, percentBps: Math.round((pct || 0) * 100) });
+      } else if (expMethod === 'shares') {
+        const w = rawStr === '' ? 1 : Number(rawStr);
+        checkList.push({ shareWeight: w });
+        participants.push({ memberKey: key, weight: w });
+      } else {
+        checkList.push({});
+        participants.push({ memberKey: key });
       }
-      if (expMethod === 'shares') return { memberKey: key, weight: Math.max(1, Number(raw) || 1) };
-      return { memberKey: key };
-    });
+    }
 
+    const splitErr = validateSplitParticipants({
+      splitMode: expMethod,
+      totalAmountCents,
+      participants: checkList,
+    });
+    if (splitErr) {
+      setErrorMsg(splitErr);
+      return;
+    }
+
+    setErrorMsg('');
     addExpenseMutation.mutate({
-      title: expTitle.trim(),
+      title: cleanTitle,
       totalAmountCents,
       paidByMemberKey: expPaidBy,
       splitMethod: expMethod,
@@ -352,9 +395,15 @@ export function GroupDetailPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!memberIdentifier.trim()) return;
-              addMemberMutation.mutate({ identifier: memberIdentifier.trim() });
+              const parsed = memberIdentifierSchema.safeParse(memberIdentifier);
+              if (!parsed.success) {
+                setErrorMsg(getFirstZodError(parsed));
+                return;
+              }
+              setErrorMsg('');
+              addMemberMutation.mutate({ identifier: parsed.data });
             }}
+            noValidate
             className="flex items-center gap-2"
           >
             <input
@@ -606,14 +655,20 @@ export function GroupDetailPage() {
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        if (!commentText.trim()) return;
+                        const clean = commentText.trim();
+                        if (!clean || clean.length > 1000) {
+                          setErrorMsg('Comment must be 1 to 1000 characters.');
+                          return;
+                        }
+                        setErrorMsg('');
                         messageMutation.mutate({
                           messageType: 'comment',
                           targetType: 'expense',
                           targetId: exp.id,
-                          body: commentText.trim(),
+                          body: clean,
                         });
                       }}
+                      noValidate
                       className="flex gap-2"
                     >
                       <input
@@ -673,13 +728,19 @@ export function GroupDetailPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!chatText.trim()) return;
+              const clean = chatText.trim();
+              if (!clean || clean.length > 1000) {
+                setErrorMsg('Message must be 1 to 1000 characters.');
+                return;
+              }
+              setErrorMsg('');
               messageMutation.mutate({
                 messageType: 'chat',
                 targetType: 'group',
-                body: chatText.trim(),
+                body: clean,
               });
             }}
+            noValidate
             className="flex gap-2"
           >
             <input
@@ -708,20 +769,39 @@ export function GroupDetailPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!tripTitle.trim()) return;
+                const dayNum = Number(tripDay);
+                if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 365) {
+                  setErrorMsg('Trip day must be a whole number between 1 and 365.');
+                  return;
+                }
+                const cleanTitle = tripTitle.trim();
+                if (!cleanTitle || cleanTitle.length > 120) {
+                  setErrorMsg('Itinerary item title is required (max 120 characters).');
+                  return;
+                }
+                const cleanLocation = tripLocation.trim();
+                if (cleanLocation.length > 120) {
+                  setErrorMsg('Location must be 120 characters or fewer.');
+                  return;
+                }
+                const estCheck = nonNegativeMoneySchema('Estimated cost').safeParse(tripEstAmount);
+                if (!estCheck.success) {
+                  setErrorMsg(getFirstZodError(estCheck));
+                  return;
+                }
+                setErrorMsg('');
                 tripItemMutation.mutate({
                   action: 'create',
                   payload: {
-                    dayNumber: Number(tripDay) || 1,
-                    title: tripTitle.trim(),
+                    dayNumber: dayNum,
+                    title: cleanTitle,
                     itemType: tripType,
-                    location: tripLocation.trim(),
-                    estimatedCents: tripEstAmount
-                      ? Math.max(0, parseMajorToCents(tripEstAmount))
-                      : 0,
+                    location: cleanLocation,
+                    estimatedCents: estCheck.data ? parseMajorToCents(estCheck.data) : 0,
                   },
                 });
               }}
+              noValidate
               className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end"
             >
               <div>
@@ -843,7 +923,7 @@ export function GroupDetailPage() {
         onClose={() => setExpenseModalOpen(false)}
         title="Add Split Bill"
       >
-        <form onSubmit={handleSplitSubmit} className="space-y-4">
+        <form onSubmit={handleSplitSubmit} noValidate className="space-y-4">
           <AlertBanner message={errorMsg} />
           <div>
             <label htmlFor="sp-title" className="block text-sm font-medium text-slate-700 mb-1">
@@ -977,17 +1057,27 @@ export function GroupDetailPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const cents = parseMajorToCents(settleAmount);
-            if (cents <= 0) return;
+            const amtCheck = positiveMoneySchema('Settlement amount').safeParse(settleAmount);
+            if (!amtCheck.success) {
+              setErrorMsg(getFirstZodError(amtCheck));
+              return;
+            }
+            if (syncLedger && !syncAccountId) {
+              setErrorMsg('Select a wallet account to sync this settlement.');
+              return;
+            }
+            setErrorMsg('');
             settleMutation.mutate({
               toMemberKey: settleTarget.toMemberKey,
-              amountCents: cents,
+              amountCents: parseMajorToCents(amtCheck.data),
               syncPersonalLedger: syncLedger,
               accountId: syncLedger ? syncAccountId : undefined,
             });
           }}
+          noValidate
           className="space-y-4"
         >
+          <AlertBanner message={errorMsg} />
           <div>
             <label htmlFor="st-amt" className="block text-sm font-medium text-slate-700 mb-1">
               Amount ({currency})
@@ -1055,6 +1145,11 @@ export function GroupDetailPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (confirmSyncLedger && !confirmAccountId) {
+              setErrorMsg('Select a wallet account to credit.');
+              return;
+            }
+            setErrorMsg('');
             confirmSettleMutation.mutate({
               sid: confirmTarget.id,
               payload: {
@@ -1064,8 +1159,10 @@ export function GroupDetailPage() {
               },
             });
           }}
+          noValidate
           className="space-y-4"
         >
+          <AlertBanner message={errorMsg} />
           <p className="text-sm text-slate-700">
             Confirm you received{' '}
             <strong>{confirmTarget ? formatCents(confirmTarget.amountCents, currency) : ''}</strong>{' '}

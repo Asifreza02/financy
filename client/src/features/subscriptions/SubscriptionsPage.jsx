@@ -40,6 +40,13 @@ import {
   getErrorMessage,
   parseMajorToCents,
 } from '../../utils/format.js';
+import {
+  getFirstZodError,
+  hhmmTimeSchema,
+  isoDateSchema,
+  notificationPrefsSchema,
+  positiveMoneySchema,
+} from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 const CADENCE_LABELS = {
@@ -69,20 +76,20 @@ const TIMEZONE_OPTIONS = [
 
 const subFormSchema = z.object({
   kind: z.enum(['subscription', 'bill']),
-  name: z.string().trim().min(1, 'Name is required').max(80),
-  vendor: z.string().trim().max(80).optional(),
+  name: z.string().trim().min(1, 'Name is required').max(80, 'Name is max 80 characters'),
+  vendor: z.string().trim().max(80, 'Vendor is max 80 characters').optional(),
   accountId: z.string().min(1, 'Select an account'),
   categoryId: z.string().min(1, 'Select an expense category'),
-  amount: z.string().refine((v) => parseMajorToCents(v) >= 1, 'Amount must be >= 0.01'),
+  amount: positiveMoneySchema('Amount'),
   isVariableAmount: z.boolean().default(false),
   cadence: z.enum(['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly']),
-  nextDueDate: z.string().min(1, 'Next due date is required'),
-  dueTimeLocal: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm format').default('09:00'),
-  remindDaysBefore: z.coerce.number().int().min(0).max(30),
+  nextDueDate: isoDateSchema,
+  dueTimeLocal: hhmmTimeSchema.default('09:00'),
+  remindDaysBefore: z.coerce.number().int().min(0, 'Min 0 days').max(30, 'Max 30 days'),
   reminderOffsetsHours: z.array(z.number().int()).default([24, 6, 1]),
   reminderEnabled: z.boolean().default(true),
   autoPay: z.boolean().default(false),
-  notes: z.string().max(500).optional(),
+  notes: z.string().max(500, 'Notes are max 500 characters').optional(),
 });
 
 function getDueBadge(sub) {
@@ -410,16 +417,52 @@ export function SubscriptionsPage() {
   function submitVariablePay(e) {
     e.preventDefault();
     if (!payTarget) return;
-    const cents = parseMajorToCents(payAmountInput);
-    if (cents <= 0) {
-      setErrorMsg('Enter an amount >= 0.01');
+    const amountCheck = positiveMoneySchema('Actual amount').safeParse(String(payAmountInput ?? ''));
+    if (!amountCheck.success) {
+      setErrorMsg(getFirstZodError(amountCheck));
       return;
     }
+    const targetAccountId = payAccountId || payTarget.accountId;
+    if (!targetAccountId) {
+      setErrorMsg('Select a payment account');
+      return;
+    }
+    setErrorMsg('');
     payMutation.mutate({
       id: payTarget.id,
       payload: {
-        amountCents: cents,
-        accountId: payAccountId || payTarget.accountId,
+        amountCents: parseMajorToCents(amountCheck.data),
+        accountId: targetAccountId,
+      },
+    });
+  }
+
+  function handleSavePrefs() {
+    const parsed = notificationPrefsSchema.safeParse({
+      ...prefsForm,
+      quietStartHour: prefsForm.quietHoursEnabled ? prefsForm.quietStartHour : 22,
+      quietEndHour: prefsForm.quietHoursEnabled ? prefsForm.quietEndHour : 7,
+    });
+    if (!parsed.success) {
+      setErrorMsg(getFirstZodError(parsed));
+      return;
+    }
+    setErrorMsg('');
+    const clean = parsed.data;
+    savePrefsMutation.mutate({
+      timezone: clean.timezone,
+      phoneE164: clean.phoneE164,
+      telegramChatId: clean.telegramChatId,
+      notificationPrefs: {
+        inAppEnabled: clean.inAppEnabled,
+        emailEnabled: clean.emailEnabled,
+        telegramEnabled: clean.telegramEnabled,
+        whatsappEnabled: clean.whatsappEnabled,
+        quietHours: {
+          enabled: prefsForm.quietHoursEnabled,
+          startHour: clean.quietStartHour,
+          endHour: clean.quietEndHour,
+        },
       },
     });
   }
@@ -738,7 +781,7 @@ export function SubscriptionsPage() {
         onClose={() => setModalOpen(false)}
         title={editingSub ? 'Edit Subscription / Bill' : 'Add Subscription or Bill'}
       >
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           <AlertBanner message={errorMsg} />
 
           <div className="grid grid-cols-2 gap-3">
@@ -818,6 +861,9 @@ export function SubscriptionsPage() {
                 {...register('nextDueDate')}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {errors.nextDueDate && (
+                <p className="mt-1 text-xs text-rose-600">{errors.nextDueDate.message}</p>
+              )}
             </div>
 
             <div>
@@ -833,6 +879,9 @@ export function SubscriptionsPage() {
                 {...register('dueTimeLocal')}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {errors.dueTimeLocal && (
+                <p className="mt-1 text-xs text-rose-600">{errors.dueTimeLocal.message}</p>
+              )}
             </div>
           </div>
 
@@ -877,6 +926,9 @@ export function SubscriptionsPage() {
                   </option>
                 ))}
               </select>
+              {errors.accountId && (
+                <p className="mt-1 text-xs text-rose-600">{errors.accountId.message}</p>
+              )}
             </div>
 
             <div>
@@ -899,6 +951,9 @@ export function SubscriptionsPage() {
                   </option>
                 ))}
               </select>
+              {errors.categoryId && (
+                <p className="mt-1 text-xs text-rose-600">{errors.categoryId.message}</p>
+              )}
             </div>
           </div>
 
@@ -915,6 +970,9 @@ export function SubscriptionsPage() {
                 {...register('remindDaysBefore')}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+              {errors.remindDaysBefore && (
+                <p className="mt-1 text-xs text-rose-600">{errors.remindDaysBefore.message}</p>
+              )}
             </div>
 
             <div className="space-y-1.5 pt-5 text-xs text-slate-700">
@@ -1107,24 +1165,7 @@ export function SubscriptionsPage() {
             <button
               type="button"
               disabled={savePrefsMutation.isPending}
-              onClick={() =>
-                savePrefsMutation.mutate({
-                  timezone: prefsForm.timezone,
-                  phoneE164: prefsForm.phoneE164,
-                  telegramChatId: prefsForm.telegramChatId,
-                  notificationPrefs: {
-                    inAppEnabled: prefsForm.inAppEnabled,
-                    emailEnabled: prefsForm.emailEnabled,
-                    telegramEnabled: prefsForm.telegramEnabled,
-                    whatsappEnabled: prefsForm.whatsappEnabled,
-                    quietHours: {
-                      enabled: prefsForm.quietHoursEnabled,
-                      startHour: prefsForm.quietStartHour,
-                      endHour: prefsForm.quietEndHour,
-                    },
-                  },
-                })
-              }
+              onClick={handleSavePrefs}
               className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700"
             >
               {savePrefsMutation.isPending ? 'Saving...' : 'Save Settings'}
@@ -1168,7 +1209,8 @@ export function SubscriptionsPage() {
         onClose={() => setPayTarget(null)}
         title={`Confirm Payment: ${payTarget?.name || ''}`}
       >
-        <form onSubmit={submitVariablePay} className="space-y-4">
+        <form onSubmit={submitVariablePay} noValidate className="space-y-4">
+          <AlertBanner message={errorMsg} />
           <p className="text-xs text-slate-500">
             Confirm the actual billed amount to record an expense transaction and advance the next
             due date.

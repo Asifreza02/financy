@@ -138,13 +138,15 @@ export async function linkPendingPhoneInvites(user, session = undefined) {
   return linked;
 }
 
-export async function listUserGroups(userId) {
+export async function listUserGroups(userId, kind = undefined) {
   const memberships = await GroupMember.find({ userId, status: 'active' }).lean();
   if (memberships.length === 0) return [];
 
   const groupIds = memberships.map((m) => m.groupId);
+  const groupFilter = { _id: { $in: groupIds } };
+  if (kind) groupFilter.kind = kind;
   const [groups, allMembers, expenses, settlements] = await Promise.all([
-    Group.find({ _id: { $in: groupIds } }).sort({ updatedAt: -1 }),
+    Group.find(groupFilter).sort({ updatedAt: -1 }),
     GroupMember.find({ groupId: { $in: groupIds }, status: { $ne: 'left' } }).lean(),
     SharedExpense.find({ groupId: { $in: groupIds } }).lean(),
     Settlement.find({ groupId: { $in: groupIds } }).lean(),

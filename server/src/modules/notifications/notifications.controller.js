@@ -18,7 +18,7 @@ export const markAllRead = asyncHandler(async (req, res) => {
 });
 
 export const deliveries = asyncHandler(async (req, res) => {
-  const items = await notificationsService.listDeliveryLogs(req.user.id);
+  const items = await notificationsService.listDeliveryLogs(req.user.id, req.query.limit);
   return sendSuccess(res, { data: { deliveries: items } });
 });
 

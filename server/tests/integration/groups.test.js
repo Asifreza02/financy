@@ -201,4 +201,55 @@ describe('Multi-User Communication, Split Bills, Settlements & Trip Planning API
       .set('Authorization', `Bearer ${outsider.token}`);
     expect(readAttempt.status).toBe(404);
   });
+
+  it('rejects invalid date ranges, invalid query kind, missing settlement account, and malformed messages', async () => {
+    const user = await registerUser({
+      name: 'Val User',
+      email: 'val-groups@example.com',
+      username: 'val_user',
+    });
+
+    const badKind = await request(app)
+      .get('/api/v1/groups?kind=invalid')
+      .set('Authorization', `Bearer ${user.token}`);
+    expect(badKind.status).toBe(400);
+
+    const badDateRange = await request(app)
+      .post('/api/v1/groups')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({
+        kind: 'trip',
+        name: 'Backwards Trip',
+        startDate: '2026-06-10T00:00:00.000Z',
+        endDate: '2026-06-01T00:00:00.000Z',
+      });
+    expect(badDateRange.status).toBe(400);
+
+    const grp = await request(app)
+      .post('/api/v1/groups')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ kind: 'split_group', name: 'Val Split' });
+    expect(grp.status).toBe(201);
+    const groupId = grp.body.data.group.id;
+
+    const badSettle = await request(app)
+      .post(`/api/v1/groups/${groupId}/settlements`)
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({
+        toMemberKey: `u:${user.id}`,
+        amountCents: 1000,
+        syncPersonalLedger: true,
+      });
+    expect(badSettle.status).toBe(400);
+
+    const badComment = await request(app)
+      .post(`/api/v1/groups/${groupId}/messages`)
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({
+        messageType: 'comment',
+        targetType: 'expense',
+        body: 'Missing targetId',
+      });
+    expect(badComment.status).toBe(400);
+  });
 });

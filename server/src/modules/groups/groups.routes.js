@@ -12,6 +12,7 @@ import {
   createTripItemSchema,
   expenseParamsSchema,
   groupIdParamSchema,
+  listGroupsSchema,
   listMessagesSchema,
   tripItemParamsSchema,
   updateTripItemSchema,
@@ -21,7 +22,7 @@ const router = Router();
 
 router.use(requireAuth);
 
-router.get('/', groupsController.list);
+router.get('/', validate(listGroupsSchema), groupsController.list);
 router.post('/', validate(createGroupSchema), groupsController.create);
 router.get('/:id', validate(groupIdParamSchema), groupsController.details);
 router.get('/:id/stream', validate(groupIdParamSchema), groupsController.stream);

@@ -13,18 +13,19 @@ import {
 } from '../../components/ui/Primitives.jsx';
 import { accountsApi, categoriesApi } from '../../services/api.js';
 import { formatCents, getErrorMessage, parseMajorToCents } from '../../utils/format.js';
+import { hexColorSchema, signedMoneySchema } from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 const accountFormSchema = z.object({
-  name: z.string().trim().min(1, 'Account name is required').max(50),
+  name: z.string().trim().min(1, 'Account name is required').max(50, 'Account name is max 50 characters'),
   type: z.enum(['checking', 'savings', 'cash', 'credit']),
-  initialBalance: z.string().default('0'),
+  initialBalance: signedMoneySchema('Opening balance').default('0'),
 });
 
 const categoryFormSchema = z.object({
-  name: z.string().trim().min(1, 'Category name is required').max(40),
+  name: z.string().trim().min(1, 'Category name is required').max(40, 'Category name is max 40 characters'),
   type: z.enum(['expense', 'income']),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  color: hexColorSchema,
 });
 
 export function AccountsPage() {
@@ -231,6 +232,7 @@ export function AccountsPage() {
               balanceCents: parseMajorToCents(v.initialBalance),
             })
           )}
+          noValidate
           className="space-y-4"
         >
           <div>
@@ -241,6 +243,9 @@ export function AccountsPage() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="High-Yield Savings"
             />
+            {accForm.formState.errors.name && (
+              <p className="mt-1 text-xs text-rose-600">{accForm.formState.errors.name.message}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Account Type</label>
@@ -253,6 +258,9 @@ export function AccountsPage() {
               <option value="cash">Cash</option>
               <option value="credit">Credit</option>
             </select>
+            {accForm.formState.errors.type && (
+              <p className="mt-1 text-xs text-rose-600">{accForm.formState.errors.type.message}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -264,6 +272,11 @@ export function AccountsPage() {
               {...accForm.register('initialBalance')}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            {accForm.formState.errors.initialBalance && (
+              <p className="mt-1 text-xs text-rose-600">
+                {accForm.formState.errors.initialBalance.message}
+              </p>
+            )}
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -291,6 +304,7 @@ export function AccountsPage() {
       >
         <form
           onSubmit={catForm.handleSubmit((v) => createCatMutation.mutate(v))}
+          noValidate
           className="space-y-4"
         >
           <div>
@@ -301,6 +315,9 @@ export function AccountsPage() {
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="Travel"
             />
+            {catForm.formState.errors.name && (
+              <p className="mt-1 text-xs text-rose-600">{catForm.formState.errors.name.message}</p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -320,6 +337,11 @@ export function AccountsPage() {
                 {...catForm.register('color')}
                 className="w-full h-10 rounded-lg border border-slate-300 p-1"
               />
+              {catForm.formState.errors.color && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {catForm.formState.errors.color.message}
+                </p>
+              )}
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">

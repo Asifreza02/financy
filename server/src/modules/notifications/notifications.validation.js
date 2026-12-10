@@ -23,6 +23,18 @@ export const listNotificationsSchema = {
     .strict(),
 };
 
+export const listDeliveriesSchema = {
+  query: z
+    .object({
+      limit: z.coerce.number().int().min(1).max(100).default(30),
+    })
+    .strict(),
+};
+
+export const emptyBodySchema = {
+  body: z.object({}).strict().default({}),
+};
+
 export const testNotificationSchema = {
   body: z
     .object({

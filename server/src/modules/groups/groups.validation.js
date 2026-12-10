@@ -37,6 +37,14 @@ export const tripItemParamsSchema = {
     .strict(),
 };
 
+export const listGroupsSchema = {
+  query: z
+    .object({
+      kind: z.enum(['split_group', 'trip', 'household']).optional(),
+    })
+    .strict(),
+};
+
 export const createGroupSchema = {
   body: z
     .object({
@@ -49,7 +57,10 @@ export const createGroupSchema = {
       endDate: z.coerce.date().optional(),
       budgetCents: z.number().int().min(0).optional().default(0),
     })
-    .strict(),
+    .strict()
+    .refine((d) => !(d.startDate && d.endDate && d.startDate > d.endDate), {
+      message: 'startDate must be before or equal to endDate',
+    }),
 };
 
 export const addMemberSchema = {
@@ -99,7 +110,11 @@ export const createSettlementSchema = {
       accountId: z.string().regex(objectIdRegex, 'Invalid accountId').optional(),
       notes: z.string().trim().max(300).optional().default(''),
     })
-    .strict(),
+    .strict()
+    .refine((d) => !(d.syncPersonalLedger && !d.accountId), {
+      message: 'accountId is required when syncPersonalLedger is enabled',
+      path: ['accountId'],
+    }),
 };
 
 export const confirmSettlementSchema = {
@@ -111,7 +126,11 @@ export const confirmSettlementSchema = {
       accountId: z.string().regex(objectIdRegex, 'Invalid accountId').optional(),
     })
     .strict()
-    .default({ action: 'confirm', syncPersonalLedger: false }),
+    .default({ action: 'confirm', syncPersonalLedger: false })
+    .refine((d) => !(d.action === 'confirm' && d.syncPersonalLedger && !d.accountId), {
+      message: 'accountId is required when syncPersonalLedger is enabled',
+      path: ['accountId'],
+    }),
 };
 
 export const listMessagesSchema = {
@@ -135,7 +154,11 @@ export const createMessageSchema = {
       parentMessageId: z.string().regex(objectIdRegex, 'Invalid parentMessageId').optional(),
       body: z.string().trim().min(1, 'Message cannot be empty').max(1000),
     })
-    .strict(),
+    .strict()
+    .refine((d) => !(d.targetType !== 'group' && !d.targetId), {
+      message: 'targetId is required for expense, settlement, or trip item comments',
+      path: ['targetId'],
+    }),
 };
 
 export const createTripItemSchema = {

@@ -5,7 +5,7 @@ import * as groupsService from './groups.service.js';
 import { subscribeGroupEvents } from './groups.sse.js';
 
 export const list = asyncHandler(async (req, res) => {
-  const groups = await groupsService.listUserGroups(req.user.id);
+  const groups = await groupsService.listUserGroups(req.user.id, req.query.kind);
   return sendSuccess(res, { data: { groups } });
 });
 

@@ -95,6 +95,15 @@ export const paySubscriptionSchema = {
     .default({}),
 };
 
+export const emptySubBodySchema = {
+  params: subscriptionIdParamSchema.params,
+  body: z.object({}).strict().default({}),
+};
+
+export const emptyQuerySchema = {
+  query: z.object({}).strict(),
+};
+
 export const snoozeSubscriptionSchema = {
   params: subscriptionIdParamSchema.params,
   body: z

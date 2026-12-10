@@ -21,6 +21,7 @@ import {
 import { accountsApi, categoriesApi, statementsApi } from '../../services/api.js';
 import { predictCategoryClient } from '../../utils/categoryPredictor.js';
 import { formatCents, getErrorMessage, parseMajorToCents } from '../../utils/format.js';
+import { isValidIsoDate, MONEY_DECIMAL_REGEX } from '../../utils/validation.js';
 import { useAuth } from '../auth/authContext.js';
 
 export function ImportPage() {
@@ -185,38 +186,45 @@ export function ImportPage() {
       setErrorMsg('Accept at least one entry before importing.');
       return;
     }
+    if (acceptedRows.length > 500) {
+      setErrorMsg('You can import at most 500 entries at once.');
+      return;
+    }
 
     const entries = [];
     for (const row of acceptedRows) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.dateInput || '')) {
-        setErrorMsg(`Invalid date for "${row.description}".`);
+      const trimmedDesc = (row.description || '').trim() || 'Bank Statement Entry';
+      if (trimmedDesc.length > 140) {
+        setErrorMsg(`Description for "${trimmedDesc.slice(0, 30)}..." must be 140 characters or fewer.`);
+        return;
+      }
+      if (!isValidIsoDate(row.dateInput || '')) {
+        setErrorMsg(`Invalid date for "${trimmedDesc}". Use YYYY-MM-DD.`);
         return;
       }
       const parsedDate = new Date(`${row.dateInput}T12:00:00.000Z`);
-      if (Number.isNaN(parsedDate.getTime())) {
-        setErrorMsg(`Invalid date for "${row.description}".`);
-        return;
-      }
-      const amountCents = parseMajorToCents(row.amountInput);
-      if (amountCents <= 0) {
-        setErrorMsg(`Invalid amount for "${row.description}". Must be > 0.`);
+      const amountStr = String(row.amountInput ?? '').trim();
+      const amountCents = parseMajorToCents(amountStr);
+      if (!MONEY_DECIMAL_REGEX.test(amountStr) || amountCents <= 0) {
+        setErrorMsg(`Invalid amount for "${trimmedDesc}". Must be > 0 with max 2 decimals.`);
         return;
       }
       if (!row.categoryId) {
-        setErrorMsg(`Select a category for "${row.description}".`);
+        setErrorMsg(`Select a category for "${trimmedDesc}".`);
         return;
       }
       entries.push({
         occurredAt: parsedDate.toISOString(),
         type: row.type,
         amountCents,
-        description: row.description.trim() || 'Bank Statement Entry',
+        description: trimmedDesc,
         categoryId: row.categoryId,
         notes: 'Imported from bank statement',
         importHash: row.importHash,
       });
     }
 
+    setErrorMsg('');
     commitMutation.mutate({
       accountId: parsedMeta.accountId,
       entries,
