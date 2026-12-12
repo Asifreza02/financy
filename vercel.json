@@ -3,7 +3,7 @@
   "services": {
     "client": {
       "root": "client",
-      "framework": "vite"
+      "runtime": "container"
     },
     "server": {
       "root": "server",
