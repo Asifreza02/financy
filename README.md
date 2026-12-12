@@ -115,7 +115,7 @@ npm run build
 
 ## Screenshots & Demonstration
 
-- **GitHub Repository**: https://github.com/Asifreza02/Financy
+- **GitHub Repository**: https://github.com/Asifreza02/financy
 
 ### 1. Financial Overview Dashboard
 ![Financial Overview Dashboard](./docs/screenshots/dashboard.png)

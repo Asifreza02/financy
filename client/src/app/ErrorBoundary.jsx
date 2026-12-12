@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { isChunkLoadError } from '../utils/lazyWithRetry.js';
 
 export class ErrorBoundary extends Component {
   constructor(props) {
@@ -7,6 +8,12 @@ export class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
+    if (isChunkLoadError(error)) {
+      return {
+        hasError: true,
+        message: 'A newer version of Financy was deployed. Reload to load the latest page.',
+      };
+    }
     return { hasError: true, message: error?.message || 'Unexpected UI error' };
   }
 

@@ -296,4 +296,63 @@ describe('Multi-User Trip Discovery & Join Request API', () => {
       .send({});
     expect(blockedRetry.status).toBe(403);
   });
+
+  it('does not overbook when two requests are approved concurrently for the final spot', async () => {
+    const owner = await registerUser({
+      name: 'Capacity Owner',
+      email: 'capacity-owner@example.com',
+    });
+    const bob = await registerUser({
+      name: 'Bob Applicant',
+      email: 'capacity-bob@example.com',
+    });
+    const carol = await registerUser({
+      name: 'Carol Applicant',
+      email: 'capacity-carol@example.com',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/v1/groups')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({
+        kind: 'trip',
+        name: 'One Spot Left',
+        visibility: 'public',
+        maxMembers: 2,
+      });
+    const tripId = tripRes.body.data.group.id;
+
+    const joinRequests = await Promise.all(
+      [bob, carol].map((applicant) =>
+        request(app)
+          .post(`/api/v1/groups/${tripId}/join-requests`)
+          .set('Authorization', `Bearer ${applicant.token}`)
+          .send({})
+      )
+    );
+    expect(joinRequests.map((res) => res.status)).toEqual([201, 201]);
+
+    const approvals = await Promise.all(
+      joinRequests.map((res) =>
+        request(app)
+          .post(`/api/v1/groups/${tripId}/join-requests/${res.body.data.request.id}/review`)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .send({ decision: 'approve' })
+      )
+    );
+
+    expect(approvals.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect(approvals.find((res) => res.status === 409).body.error.code).toBe('TRIP_FULL');
+
+    const details = await request(app)
+      .get(`/api/v1/groups/${tripId}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(details.body.data.group.activeMemberCount).toBe(2);
+    expect(details.body.data.members.filter((member) => member.status === 'active')).toHaveLength(2);
+
+    const pending = await request(app)
+      .get(`/api/v1/groups/${tripId}/join-requests?status=pending`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(pending.body.data.requests).toHaveLength(1);
+  });
 });
