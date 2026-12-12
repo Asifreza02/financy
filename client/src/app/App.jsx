@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell.jsx';
 import { LoadingSpinner } from '../components/ui/Primitives.jsx';
 import { useAuth } from '../features/auth/authContext.js';
@@ -36,6 +36,9 @@ const GroupsPage = lazy(() =>
 const GroupDetailPage = lazy(() =>
   import('../features/groups/GroupDetailPage.jsx').then((m) => ({ default: m.GroupDetailPage }))
 );
+const JoinTripPage = lazy(() =>
+  import('../features/groups/JoinTripPage.jsx').then((m) => ({ default: m.JoinTripPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -52,15 +55,28 @@ const queryClient = new QueryClient({
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, isInitializing } = useAuth();
+  const location = useLocation();
   if (isInitializing) return <LoadingSpinner label="Restoring session..." />;
-  if (!isAuthenticated) return <Navigate to="/auth" replace />;
+  if (!isAuthenticated) {
+    const target = `${location.pathname}${location.search}`;
+    const loginPath =
+      target && target !== '/' && target !== '/dashboard'
+        ? `/auth?redirect=${encodeURIComponent(target)}`
+        : '/auth';
+    return <Navigate to={loginPath} replace />;
+  }
   return children;
 }
 
 function PublicOnlyRoute({ children }) {
   const { isAuthenticated, isInitializing } = useAuth();
+  const [searchParams] = useSearchParams();
   if (isInitializing) return <LoadingSpinner label="Loading Financy..." />;
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated) {
+    const raw = searchParams.get('redirect') || '';
+    const safe = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/dashboard';
+    return <Navigate to={safe} replace />;
+  }
   return children;
 }
 
@@ -93,6 +109,7 @@ export function App() {
                   <Route path="/subscriptions" element={<SubscriptionsPage />} />
                   <Route path="/groups" element={<GroupsPage />} />
                   <Route path="/groups/:id" element={<GroupDetailPage />} />
+                  <Route path="/trips/join/:code" element={<JoinTripPage />} />
                   <Route path="/budgets" element={<BudgetsPage />} />
                   <Route path="/accounts" element={<AccountsPage />} />
                 </Route>

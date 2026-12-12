@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AlertBanner, Card } from '../../components/ui/Primitives.jsx';
 import { getErrorMessage } from '../../utils/format.js';
@@ -24,6 +24,10 @@ export function AuthPage() {
   const [serverError, setServerError] = useState('');
   const { login, register: registerAccount } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') || '';
+  const safeRedirect =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/dashboard';
 
   const {
     register,
@@ -54,7 +58,7 @@ export function AuthPage() {
       } else {
         await registerAccount(values);
       }
-      navigate('/dashboard', { replace: true });
+      navigate(safeRedirect, { replace: true });
     } catch (err) {
       setServerError(getErrorMessage(err));
     }

@@ -49,6 +49,36 @@ const groupSchema = new mongoose.Schema(
       min: 0,
       default: 0,
     },
+    visibility: {
+      type: String,
+      enum: ['private', 'link_only', 'public'],
+      default: 'private',
+    },
+    joinPolicy: {
+      type: String,
+      enum: ['invite_only', 'approval_required', 'auto_approve_link', 'closed'],
+      default: 'invite_only',
+    },
+    inviteCode: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    inviteCodeEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    maxMembers: {
+      type: Number,
+      min: 2,
+      max: 100,
+      default: null,
+    },
+    activeMemberCount: {
+      type: Number,
+      min: 0,
+      default: 1,
+    },
   },
   {
     timestamps: true,
@@ -61,6 +91,12 @@ const groupSchema = new mongoose.Schema(
       },
     },
   }
+);
+
+groupSchema.index({ kind: 1, visibility: 1, joinPolicy: 1, startDate: 1 });
+groupSchema.index(
+  { inviteCode: 1 },
+  { unique: true, partialFilterExpression: { inviteCode: { $type: 'string' } } }
 );
 
 export const Group = mongoose.model('Group', groupSchema);

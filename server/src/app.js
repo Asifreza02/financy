@@ -16,6 +16,7 @@ import authRoutes from './modules/auth/auth.routes.js';
 import budgetsRoutes from './modules/budgets/budgets.routes.js';
 import categoriesRoutes from './modules/categories/categories.routes.js';
 import groupsRoutes from './modules/groups/groups.routes.js';
+import tripsRoutes from './modules/groups/trips.routes.js';
 import notificationsRoutes from './modules/notifications/notifications.routes.js';
 import statementsRoutes from './modules/statements/statements.routes.js';
 import subscriptionsRoutes from './modules/subscriptions/subscriptions.routes.js';
@@ -113,6 +114,7 @@ export function createApp({ beforeRoutes } = {}) {
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/users', usersRoutes);
   app.use('/api/v1/groups', groupsRoutes);
+  app.use('/api/v1/trips', tripsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

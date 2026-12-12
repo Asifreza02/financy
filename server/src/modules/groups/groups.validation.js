@@ -56,6 +56,10 @@ export const createGroupSchema = {
       startDate: z.coerce.date().optional(),
       endDate: z.coerce.date().optional(),
       budgetCents: z.number().int().min(0).optional().default(0),
+      visibility: z.enum(['private', 'link_only', 'public']).optional(),
+      joinPolicy: z.enum(['invite_only', 'approval_required', 'auto_approve_link', 'closed']).optional(),
+      inviteCodeEnabled: z.boolean().optional(),
+      maxMembers: z.number().int().min(2).max(100).nullable().optional(),
     })
     .strict()
     .refine((d) => !(d.startDate && d.endDate && d.startDate > d.endDate), {
@@ -192,4 +196,138 @@ export const updateTripItemSchema = {
     })
     .strict()
     .refine((d) => Object.keys(d).length > 0, { message: 'At least one field must be provided' }),
+};
+
+const emptyObjectBody = z.object({}).strict().default({});
+
+export const updateGroupSettingsSchema = {
+  params: groupIdParamSchema.params,
+  body: z
+    .object({
+      name: z.string().trim().min(1).max(80).optional(),
+      description: z.string().trim().max(400).optional(),
+      destination: z.string().trim().max(100).optional(),
+      startDate: z.coerce.date().nullable().optional(),
+      endDate: z.coerce.date().nullable().optional(),
+      budgetCents: z.number().int().min(0).optional(),
+      visibility: z.enum(['private', 'link_only', 'public']).optional(),
+      joinPolicy: z.enum(['invite_only', 'approval_required', 'auto_approve_link', 'closed']).optional(),
+      inviteCodeEnabled: z.boolean().optional(),
+      maxMembers: z.number().int().min(2).max(100).nullable().optional(),
+    })
+    .strict()
+    .refine((d) => Object.keys(d).length > 0, { message: 'At least one setting must be provided' })
+    .refine((d) => !(d.startDate && d.endDate && d.startDate > d.endDate), {
+      message: 'startDate must be before or equal to endDate',
+    }),
+};
+
+export const rotateInviteCodeSchema = {
+  params: groupIdParamSchema.params,
+  body: emptyObjectBody,
+};
+
+export const inviteCodeParamSchema = {
+  params: z
+    .object({
+      code: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9_-]{6,24}$/, 'Invalid invite code format'),
+    })
+    .strict(),
+};
+
+export const discoverTripsSchema = {
+  query: z
+    .object({
+      q: z.string().trim().max(80).optional(),
+      destination: z.string().trim().max(80).optional(),
+      currency: z.enum(['USD', 'EUR', 'GBP', 'INR']).optional(),
+      startAfter: z.coerce.date().optional(),
+      hasOpenSpots: z.enum(['true', 'false']).optional(),
+      page: z.coerce.number().int().min(1).max(50).default(1),
+      limit: z.coerce.number().int().min(1).max(30).default(12),
+    })
+    .strict(),
+};
+
+export const myJoinRequestsSchema = {
+  query: z
+    .object({
+      status: z.enum(['pending', 'approved', 'rejected', 'withdrawn', 'blocked']).optional(),
+    })
+    .strict(),
+};
+
+export const listGroupJoinRequestsSchema = {
+  params: groupIdParamSchema.params,
+  query: z
+    .object({
+      status: z.enum(['pending', 'approved', 'rejected', 'withdrawn', 'blocked']).optional(),
+    })
+    .strict(),
+};
+
+export const createJoinRequestSchema = {
+  params: groupIdParamSchema.params,
+  body: z
+    .object({
+      note: z.string().trim().max(300).optional().default(''),
+    })
+    .strict()
+    .default({ note: '' }),
+};
+
+export const joinByCodeSchema = {
+  params: inviteCodeParamSchema.params,
+  body: z
+    .object({
+      note: z.string().trim().max(300).optional().default(''),
+    })
+    .strict()
+    .default({ note: '' }),
+};
+
+export const joinRequestParamsSchema = {
+  params: z
+    .object({
+      id: z.string().regex(objectIdRegex, 'Invalid group ID'),
+      reqId: z.string().regex(objectIdRegex, 'Invalid request ID'),
+    })
+    .strict(),
+};
+
+export const reviewJoinRequestSchema = {
+  params: joinRequestParamsSchema.params,
+  body: z
+    .object({
+      decision: z.enum(['approve', 'reject', 'block']),
+      reason: z.string().trim().max(200).optional().default(''),
+    })
+    .strict(),
+};
+
+export const withdrawJoinRequestSchema = {
+  params: joinRequestParamsSchema.params,
+  body: emptyObjectBody,
+};
+
+export const leaveGroupSchema = {
+  params: groupIdParamSchema.params,
+  body: emptyObjectBody,
+};
+
+export const removeMemberSchema = {
+  params: z
+    .object({
+      id: z.string().regex(objectIdRegex, 'Invalid group ID'),
+      memberKey: z.string().trim().min(3).max(64),
+    })
+    .strict(),
+  query: z
+    .object({
+      ban: z.enum(['true', 'false']).optional().default('false'),
+    })
+    .strict(),
 };

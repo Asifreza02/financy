@@ -34,8 +34,13 @@ const groupMemberSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['active', 'pending', 'left'],
+      enum: ['active', 'pending', 'left', 'removed', 'banned'],
       default: 'active',
+    },
+    joinedVia: {
+      type: String,
+      enum: ['creator', 'direct_invite', 'join_request', 'invite_link'],
+      default: 'direct_invite',
     },
   },
   {

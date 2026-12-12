@@ -14,7 +14,9 @@ import { Settlement } from './settlement.model.js';
 import { SharedExpense } from './sharedExpense.model.js';
 import { computeBalancesAndSimplifiedDebts, computeSplits } from './splitMath.js';
 import { TripItem } from './tripItem.model.js';
+import { TripJoinRequest } from './tripJoinRequest.model.js';
 import { broadcastGroupEvent } from './groups.sse.js';
+import { generateUniqueInviteCode } from './inviteCode.js';
 
 export function makeUserMemberKey(userId) {
   return `u:${userId.toString()}`;
@@ -36,7 +38,15 @@ async function requireActiveMembership(userId, groupId) {
   return member;
 }
 
-async function notifyUsersInApp({ userIds, excludeUserId, title, message, severity = 'info', groupId }) {
+export async function notifyUsersInApp({
+  userIds,
+  excludeUserId,
+  title,
+  message,
+  severity = 'info',
+  groupId,
+  actionUrl = undefined,
+}) {
   const targets = [...new Set(userIds.map((id) => id?.toString()).filter(Boolean))].filter(
     (id) => id !== excludeUserId?.toString()
   );
@@ -48,7 +58,7 @@ async function notifyUsersInApp({ userIds, excludeUserId, title, message, severi
       title: title.slice(0, 140),
       message: message.slice(0, 500),
       severity,
-      actionUrl: `/groups/${groupId}`,
+      actionUrl: actionUrl || `/groups/${groupId}`,
       isRead: false,
     }))
   );
@@ -130,6 +140,11 @@ export async function linkPendingPhoneInvites(user, session = undefined) {
         { $set: { assignedToMemberKey: newKey } },
         { session: session || undefined }
       ),
+      Group.updateOne(
+        { _id: pending.groupId },
+        { $inc: { activeMemberCount: 1 } },
+        { session: session || undefined }
+      ),
     ]);
 
     linked += 1;
@@ -147,7 +162,7 @@ export async function listUserGroups(userId, kind = undefined) {
   if (kind) groupFilter.kind = kind;
   const [groups, allMembers, expenses, settlements] = await Promise.all([
     Group.find(groupFilter).sort({ updatedAt: -1 }),
-    GroupMember.find({ groupId: { $in: groupIds }, status: { $ne: 'left' } }).lean(),
+    GroupMember.find({ groupId: { $in: groupIds }, status: { $in: ['active', 'pending'] } }).lean(),
     SharedExpense.find({ groupId: { $in: groupIds } }).lean(),
     Settlement.find({ groupId: { $in: groupIds } }).lean(),
   ]);
@@ -182,15 +197,29 @@ export async function createGroup(userId, payload) {
   const user = await User.findById(userId).lean();
   if (!user) throw ApiError.notFound('User not found', 'USER_NOT_FOUND');
 
+  const visibility = payload.visibility || 'private';
+  const joinPolicy =
+    payload.joinPolicy || (visibility === 'private' ? 'invite_only' : 'approval_required');
+  const inviteCodeEnabled =
+    payload.inviteCodeEnabled !== undefined
+      ? payload.inviteCodeEnabled
+      : visibility !== 'private';
+
   const session = await mongoose.startSession();
   let createdGroup;
 
   try {
     await session.withTransaction(async () => {
+      const inviteCode = inviteCodeEnabled ? await generateUniqueInviteCode(session) : null;
       const [group] = await Group.create(
         [
           {
             ...payload,
+            visibility,
+            joinPolicy,
+            inviteCode,
+            inviteCodeEnabled,
+            activeMemberCount: 1,
             currency: payload.currency || user.currency || 'USD',
             createdBy: userId,
           },
@@ -208,6 +237,7 @@ export async function createGroup(userId, payload) {
             displayName: user.name,
             role: 'owner',
             status: 'active',
+            joinedVia: 'creator',
           },
         ],
         { session }
@@ -221,12 +251,12 @@ export async function createGroup(userId, payload) {
 }
 
 export async function getGroupDetails(userId, groupId) {
-  await requireActiveMembership(userId, groupId);
+  const myMembership = await requireActiveMembership(userId, groupId);
 
-  const [group, memberDocs, expenseDocs, settlementDocs, tripItems, commentCounts] =
+  const [group, memberDocs, expenseDocs, settlementDocs, tripItems, commentCounts, pendingReqCount] =
     await Promise.all([
       Group.findById(groupId),
-      GroupMember.find({ groupId, status: { $ne: 'left' } })
+      GroupMember.find({ groupId, status: { $in: ['active', 'pending'] } })
         .populate('userId', 'name username')
         .sort({ role: -1, createdAt: 1 }),
       SharedExpense.find({ groupId }).sort({ occurredAt: -1, createdAt: -1 }),
@@ -241,6 +271,9 @@ export async function getGroupDetails(userId, groupId) {
         },
         { $group: { _id: '$targetId', count: { $sum: 1 } } },
       ]),
+      myMembership.role === 'owner'
+        ? TripJoinRequest.countDocuments({ groupId, status: 'pending' })
+        : Promise.resolve(0),
     ]);
 
   if (!group) throw ApiError.notFound('Group not found', 'GROUP_NOT_FOUND');
@@ -279,6 +312,8 @@ export async function getGroupDetails(userId, groupId) {
   return {
     group: group.toJSON(),
     myMemberKey: makeUserMemberKey(userId),
+    myRole: myMembership.role,
+    pendingJoinRequestCount: pendingReqCount,
     members,
     expenses,
     settlements: settlementDocs.map((s) => s.toJSON()),
@@ -320,8 +355,20 @@ export async function addGroupMember(userId, groupId, { identifier, displayName 
     : makePhoneMemberKey(q);
 
   const existing = await GroupMember.findOne({ groupId, memberKey });
-  if (existing && existing.status !== 'left') {
+  if (existing && (existing.status === 'active' || existing.status === 'pending')) {
     throw ApiError.conflict('This person is already in the group', 'MEMBER_ALREADY_EXISTS');
+  }
+  if (existing && existing.status === 'banned') {
+    throw ApiError.forbidden('This user was removed/blocked from this trip', 'USER_BANNED');
+  }
+
+  if (
+    targetUser &&
+    group.maxMembers !== null &&
+    group.maxMembers !== undefined &&
+    (group.activeMemberCount ?? 1) >= group.maxMembers
+  ) {
+    throw ApiError.conflict('This trip has reached maximum capacity', 'TRIP_FULL');
   }
 
   const member = existing
@@ -333,6 +380,7 @@ export async function addGroupMember(userId, groupId, { identifier, displayName 
             userId: targetUser?._id || null,
             invitedPhoneE164: targetUser ? '' : q,
             displayName: targetUser?.name || displayName || `Invited (${q.slice(-4)})`,
+            joinedVia: 'direct_invite',
           },
         },
         { new: true }
@@ -345,7 +393,12 @@ export async function addGroupMember(userId, groupId, { identifier, displayName 
         displayName: targetUser?.name || displayName || `Invited (${q.slice(-4)})`,
         role: 'member',
         status: targetUser ? 'active' : 'pending',
+        joinedVia: 'direct_invite',
       });
+
+  if (targetUser) {
+    await Group.updateOne({ _id: groupId }, { $inc: { activeMemberCount: 1 } });
+  }
 
   if (targetUser) {
     const actor = await User.findById(userId).select('name').lean();
@@ -366,7 +419,7 @@ export async function createSharedExpense(userId, groupId, payload) {
   await requireActiveMembership(userId, groupId);
   const [group, activeMembers, actor] = await Promise.all([
     Group.findById(groupId).lean(),
-    GroupMember.find({ groupId, status: { $ne: 'left' } }).lean(),
+    GroupMember.find({ groupId, status: { $in: ['active', 'pending'] } }).lean(),
     User.findById(userId).select('name').lean(),
   ]);
   if (!group) throw ApiError.notFound('Group not found', 'GROUP_NOT_FOUND');

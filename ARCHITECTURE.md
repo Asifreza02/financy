@@ -14,6 +14,7 @@ Financy is a full-stack **Personal Cashflow & Budget Guardrails** application bu
 6. **Event-Driven Notification Service (Kafka + Outbox + Multi-Channel Dispatch)**: Schedule timezone-aware `24h`, `12h`, `6h`, and `1h` pre-payment reminders with quiet hours, MongoDB outbox deduplication, Kafka (`KRaft`) retry/DLQ topics, and dispatch via In-App Bell notifications, Nodemailer SMTP (`Mailpit` in dev), and free messaging adapters (Telegram Bot API / Meta WhatsApp Cloud API / mock).
 7. **Budget Guardrails**: Set monthly spending limits per expense category (`YYYY-MM`); track real-time utilization (`spentCents / limitCents`) with status tiers (`HEALTHY < 80%`, `WARNING 80–99%`, `EXCEEDED >= 100%`).
 8. **Analytics Dashboard**: Monthly cashflow KPIs, net savings rate, category breakdown, upcoming reminder strip, and multi-month cashflow trends powered by MongoDB Aggregation Pipelines.
+9. **Multi-User Split Bills, Trip Discovery & Join-Request System**: Connect via `@username` or `+phone`, publish `private` / `link_only` / `public` trips with rotatable `TRP-*` codes, allow users to discover or preview trips and request to join (`approval_required` default or explicit `auto_approve_link`), enforce atomic capacity (`maxMembers`), manage owner-only Approve/Reject/Block queues, split expenses (`equal`, `exact`, `percent`, `shares`) with simplified debts and ACID wallet settlements, chat via SSE, and plan day-by-day trip itineraries.
 
 ---
 
@@ -65,15 +66,15 @@ financy/
 │   └── src/
 │       ├── app/                        # ErrorBoundary, Providers, Router
 │       ├── components/                 # Layout shell (incl. Reminder Bell) & UI primitives
-│       ├── features/                   # auth, dashboard, accounts, transactions, statements, subscriptions, budgets
+│       ├── features/                   # auth, dashboard, accounts, transactions, statements, subscriptions, budgets, groups
 │       ├── services/                   # Axios client (single-flight refresh) & API modules
-│       ├── tests/                      # Vitest + React Testing Library UI tests
-│       └── utils/                      # Currency/date formatting & client category predictor
+│       ├── tests/                      # Vitest + React Testing Library UI & validation tests
+│       └── utils/                      # Currency/date formatting, shared Zod validation & client category predictor
 └── server/                             # Node.js + Express.js API & Notification Worker
     ├── src/
     │   ├── config/                     # env, db, logger
     │   ├── middlewares/                # auth, validate, error, rateLimit, requestId
-    │   ├── modules/                    # auth, users, accounts, categories, transactions, budgets, analytics, statements, subscriptions, notifications
+    │   ├── modules/                    # auth, users, accounts, categories, transactions, budgets, analytics, statements, subscriptions, notifications, groups (+ trips discovery & join requests)
     │   ├── utils/                      # ApiError, ApiResponse, asyncHandler, money
     │   ├── workers/                    # notificationWorker.js (Kafka consumers + scheduler)
     │   ├── app.js                      # Express app assembly (testable without listening)
@@ -97,6 +98,14 @@ erDiagram
     USERS ||--o{ BUDGETS : "sets"
     USERS ||--o{ SUBSCRIPTIONS : "tracks"
     USERS ||--o{ IN_APP_NOTIFICATIONS : "receives"
+    USERS ||--o{ GROUP_MEMBERS : "participates"
+    USERS ||--o{ TRIP_JOIN_REQUESTS : "requests"
+    GROUPS ||--o{ GROUP_MEMBERS : "has"
+    GROUPS ||--o{ TRIP_JOIN_REQUESTS : "receives"
+    GROUPS ||--o{ SHARED_EXPENSES : "tracks"
+    GROUPS ||--o{ SETTLEMENTS : "records"
+    GROUPS ||--o{ TRIP_ITEMS : "plans"
+    GROUPS ||--o{ GROUP_MESSAGES : "streams"
     ACCOUNTS ||--o{ TRANSACTIONS : "debits_or_credits"
     ACCOUNTS ||--o{ SUBSCRIPTIONS : "funds"
     CATEGORIES ||--o{ TRANSACTIONS : "classifies"
@@ -226,6 +235,9 @@ erDiagram
 - `notification_deliveries`: `{ subscriptionId: 1, cycleKey: 1, offsetHours: 1, channel: 1 }` (`unique: true`), `{ userId: 1, createdAt: -1 }`
 - `in_app_notifications`: `{ userId: 1, isRead: 1, createdAt: -1 }`, `{ userId: 1, subscriptionId: 1, cycleKey: 1, offsetHours: 1 }` (`unique` partial index)
 - `worker_locks`: `{ expiresAt: 1 }` (`expireAfterSeconds: 0` TTL)
+- `groups`: `{ kind: 1, visibility: 1, joinPolicy: 1, startDate: 1 }`, `{ inviteCode: 1 }` (`unique` partial index)
+- `group_members`: `{ groupId: 1, memberKey: 1 }` (`unique: true`), `{ userId: 1, status: 1 }`, `{ invitedPhoneE164: 1, status: 1 }`
+- `trip_join_requests`: `{ groupId: 1, applicantUserId: 1 }` (`unique` partial index where `status: 'pending'`), `{ groupId: 1, status: 1, createdAt: -1 }`, `{ applicantUserId: 1, status: 1, createdAt: -1 }`
 
 ---
 
@@ -277,7 +289,8 @@ sequenceDiagram
   - `/api/v1/statements` — `POST /parse` (5MB Multer CSV/PDF) & `POST /commit` (512KB JSON batch limit)
   - `/api/v1/subscriptions` — CRUD, `GET /reminders`, `POST /:id/pay`, `POST /:id/skip`, `POST /:id/snooze`, `POST /:id/dismiss`
   - `/api/v1/notifications` — `GET /`, `PATCH /:id/read`, `POST /read-all`, `GET /deliveries`, `POST /test`, `POST /sweep`
-  - `/api/v1/users/lookup` & `/api/v1/groups` — exact `@username`/`+phone` lookup, groups/trips CRUD, split bills, ACID settlements, SSE `/stream`, inline comments/chat, and trip planner items
+  - `/api/v1/users/lookup` & `/api/v1/groups` — exact `@username`/`+phone` lookup, groups/trips CRUD, settings, `rotate` invite code, `leave`, owner join-request queue (`review`/`withdraw`), split bills, ACID settlements, SSE `/stream`, inline comments/chat, and trip planner items
+  - `/api/v1/trips` — `GET /discover`, `GET /my-requests`, `GET /join/:code`, `POST /join/:code` (rate-limited public/link preview and join requests)
   - `/api/v1/budgets`, `/api/v1/analytics`
 
 ---

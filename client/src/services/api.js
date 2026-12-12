@@ -113,8 +113,29 @@ export const groupsApi = {
   list: () => apiClient.get('/groups').then((r) => r.data.data.groups),
   create: (payload) => apiClient.post('/groups', payload).then((r) => r.data.data.group),
   details: (id) => apiClient.get(`/groups/${id}`).then((r) => r.data.data),
+  updateSettings: (id, payload) =>
+    apiClient.patch(`/groups/${id}/settings`, payload).then((r) => r.data.data.group),
+  rotateInviteCode: (id) =>
+    apiClient.post(`/groups/${id}/invite-code/rotate`, {}).then((r) => r.data.data.group),
   addMember: (id, payload) =>
     apiClient.post(`/groups/${id}/members`, payload).then((r) => r.data.data.member),
+  leave: (id) => apiClient.post(`/groups/${id}/leave`, {}).then((r) => r.data.data),
+  removeMember: (id, memberKey, ban = false) =>
+    apiClient
+      .delete(`/groups/${id}/members/${encodeURIComponent(memberKey)}`, {
+        params: { ban: String(ban) },
+      })
+      .then((r) => r.data.data),
+  listJoinRequests: (id, status) =>
+    apiClient
+      .get(`/groups/${id}/join-requests`, { params: status ? { status } : undefined })
+      .then((r) => r.data.data.requests),
+  requestJoin: (id, payload = {}) =>
+    apiClient.post(`/groups/${id}/join-requests`, payload).then((r) => r.data.data),
+  reviewJoinRequest: (id, reqId, payload) =>
+    apiClient.post(`/groups/${id}/join-requests/${reqId}/review`, payload).then((r) => r.data.data.request),
+  withdrawJoinRequest: (id, reqId) =>
+    apiClient.post(`/groups/${id}/join-requests/${reqId}/withdraw`, {}).then((r) => r.data.data.request),
   createExpense: (id, payload) =>
     apiClient.post(`/groups/${id}/expenses`, payload).then((r) => r.data.data.expense),
   removeExpense: (id, expId) =>
@@ -135,5 +156,19 @@ export const groupsApi = {
     apiClient.patch(`/groups/${id}/trip-items/${itemId}`, payload).then((r) => r.data.data.item),
   removeTripItem: (id, itemId) =>
     apiClient.delete(`/groups/${id}/trip-items/${itemId}`).then((r) => r.data.data),
+};
+
+export const tripsApi = {
+  discover: (params) => apiClient.get('/trips/discover', { params }).then((r) => r.data.data),
+  myRequests: (status) =>
+    apiClient
+      .get('/trips/my-requests', { params: status ? { status } : undefined })
+      .then((r) => r.data.data.requests),
+  previewByCode: (code) =>
+    apiClient.get(`/trips/join/${encodeURIComponent(code.trim())}`).then((r) => r.data.data.trip),
+  joinByCode: (code, payload = {}) =>
+    apiClient
+      .post(`/trips/join/${encodeURIComponent(code.trim())}`, payload)
+      .then((r) => r.data.data),
 };
 

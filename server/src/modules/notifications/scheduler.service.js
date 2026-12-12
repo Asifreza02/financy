@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import '../accounts/account.model.js';
 import { CycleReminder } from '../subscriptions/cycleReminder.model.js';
 import {
   computeNextDueAt,

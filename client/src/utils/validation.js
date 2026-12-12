@@ -6,8 +6,29 @@ export const PHONE_E164_REGEX = /^\+[1-9]\d{6,14}$/;
 export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const HHMM_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+export const INVITE_CODE_REGEX = /^[A-Za-z0-9_-]{6,24}$/;
 export const MONEY_DECIMAL_REGEX = /^\d+(\.\d{1,2})?$/;
 export const SIGNED_MONEY_DECIMAL_REGEX = /^-?\d+(\.\d{1,2})?$/;
+
+export const inviteCodeSchema = z
+  .string()
+  .trim()
+  .regex(INVITE_CODE_REGEX, 'Invite code must be 6-24 letters, numbers, - or _');
+
+export const joinNoteSchema = z
+  .string()
+  .trim()
+  .max(300, 'Introduction note must be 300 characters or fewer')
+  .optional()
+  .default('');
+
+export const optionalMaxMembersSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => val === '' || (/^\d+$/.test(val) && Number(val) >= 2 && Number(val) <= 100),
+    'Max members must be between 2 and 100'
+  );
 
 export function isValidIsoDate(val) {
   if (!ISO_DATE_REGEX.test(val || '')) return false;

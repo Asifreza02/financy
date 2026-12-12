@@ -3,6 +3,7 @@ import { sendSuccess } from '../../utils/ApiResponse.js';
 import { GroupMember } from './groupMember.model.js';
 import * as groupsService from './groups.service.js';
 import { subscribeGroupEvents } from './groups.sse.js';
+import * as tripJoinRequestsService from './tripJoinRequests.service.js';
 
 export const list = asyncHandler(async (req, res) => {
   const groups = await groupsService.listUserGroups(req.user.id, req.query.kind);
@@ -123,4 +124,94 @@ export const stream = asyncHandler(async (req, res) => {
   });
 
   return undefined;
+});
+
+export const discoverTrips = asyncHandler(async (req, res) => {
+  const result = await tripJoinRequestsService.discoverPublicTrips(req.user.id, req.query);
+  return sendSuccess(res, { data: result });
+});
+
+export const previewByCode = asyncHandler(async (req, res) => {
+  const trip = await tripJoinRequestsService.previewTripByInviteCode(req.user.id, req.params.code);
+  return sendSuccess(res, { data: { trip } });
+});
+
+export const myJoinRequests = asyncHandler(async (req, res) => {
+  const requests = await tripJoinRequestsService.listMyJoinRequests(req.user.id, req.query.status);
+  return sendSuccess(res, { data: { requests } });
+});
+
+export const requestJoinPublic = asyncHandler(async (req, res) => {
+  const result = await tripJoinRequestsService.requestJoinPublicTrip(
+    req.user.id,
+    req.params.id,
+    req.body
+  );
+  return sendSuccess(res, { statusCode: result.joined ? 200 : 201, data: result });
+});
+
+export const requestJoinByCode = asyncHandler(async (req, res) => {
+  const result = await tripJoinRequestsService.requestJoinByInviteCode(
+    req.user.id,
+    req.params.code,
+    req.body
+  );
+  return sendSuccess(res, { statusCode: result.joined ? 200 : 201, data: result });
+});
+
+export const listJoinRequests = asyncHandler(async (req, res) => {
+  const requests = await tripJoinRequestsService.listGroupJoinRequests(
+    req.user.id,
+    req.params.id,
+    req.query.status
+  );
+  return sendSuccess(res, { data: { requests } });
+});
+
+export const reviewJoinRequest = asyncHandler(async (req, res) => {
+  const request = await tripJoinRequestsService.reviewJoinRequest(
+    req.user.id,
+    req.params.id,
+    req.params.reqId,
+    req.body
+  );
+  return sendSuccess(res, { data: { request } });
+});
+
+export const withdrawJoinRequest = asyncHandler(async (req, res) => {
+  const request = await tripJoinRequestsService.withdrawJoinRequest(
+    req.user.id,
+    req.params.id,
+    req.params.reqId
+  );
+  return sendSuccess(res, { data: { request } });
+});
+
+export const updateSettings = asyncHandler(async (req, res) => {
+  const group = await tripJoinRequestsService.updateGroupSettings(
+    req.user.id,
+    req.params.id,
+    req.body
+  );
+  return sendSuccess(res, { data: { group } });
+});
+
+export const rotateInvite = asyncHandler(async (req, res) => {
+  const group = await tripJoinRequestsService.rotateInviteCode(req.user.id, req.params.id);
+  return sendSuccess(res, { data: { group } });
+});
+
+export const leave = asyncHandler(async (req, res) => {
+  const result = await tripJoinRequestsService.leaveGroup(req.user.id, req.params.id);
+  return sendSuccess(res, { data: result });
+});
+
+export const removeMember = asyncHandler(async (req, res) => {
+  const result = await tripJoinRequestsService.removeGroupMember(
+    req.user.id,
+    req.params.id,
+    req.params.memberKey,
+    req.query.ban === 'true'
+  );
+  return sendSuccess(res, { data: result });
 });

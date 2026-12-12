@@ -13,7 +13,8 @@ Financy is a full-stack **MERN** (`MongoDB`, `Express.js`, `React.js`, `Node.js`
 - **CSV & Digital PDF Bank Statement Import (Including Password-Protected PDFs)**: Upload `.csv` or text-based `.pdf` bank/UPI statements (including multi-line vertically centered SBI/Indian bank tables, `DEP TFR`/`WDL TFR`, `UPI/CR`/`UPI/DR`, columnar Debit/Credit X-mapping, running-balance verification, and in-memory PDF decryption) with duplicate detection and an interactive per-row **Accept / Reject** review table before committing atomically to MongoDB.
 - **Subscriptions, Bills & Reminders**: Track fixed and variable recurring subscriptions and bills (`weekly`, `biweekly`, `monthly`, `quarterly`, `yearly`) with normalized monthly/annual burn-rate KPIs, month-end `billingDay` clamping, snooze/skip actions, and one-click ACID **Mark Paid** posting.
 - **Event-Driven Notification Pipeline (Kafka + In-App + Email + Free Messaging)**: Timezone-aware pre-payment reminders (`1 day`, `12 hours`, `6 hours`, and `1 hour` before local due time) with quiet hours, MongoDB outbox deduplication, Apache Kafka (`KRaft`) retry/DLQ topics, Nodemailer SMTP (`Mailpit` in local dev), persistent In-App Bell notifications, and free messaging adapters (Telegram Bot API / Meta WhatsApp Cloud API / mock).
-- **Multi-User Split Bills, Group Chat & Trip Planning**: Connect with peers via unique `@username` or E.164 phone number (with pending phone invites auto-linking on signup), split expenses (`equal`, `exact`, `percent`, `shares`) with exact minor-unit remainder distribution and minimum-transfer debt simplification, settle with optional ACID personal ledger sync, comment inline on split bills with `@mentions`, chat via live SSE, and plan trip itineraries against a trip budget.
+- **Multi-User Split Bills, Group Chat & Trip Planning with Join Requests**: Connect with peers via unique `@username` or E.164 phone number (auto-linking pending phone invites on signup), publish private, invite-link (`TRP-*`), or public discoverable trips (`/trips/discover`, `/trips/join/:code`), enforce capacity limits (`maxMembers`), manage owner-only **Join Requests** (`Approve` / `Reject` cooldown / `Block` / `Withdraw`), split expenses (`equal`, `exact`, `percent`, `shares`) with exact minor-unit math and debt simplification, settle with optional ACID ledger sync, comment inline with `@mentions`, chat via live SSE, and plan trip itineraries against a trip budget.
+- **End-to-End Schema Validation**: Strict Zod `.strict()` DTO validation on every Express API route (`params`, `query`, `body`) paired with shared React Hook Form + Zod helpers (`client/src/utils/validation.js`) across all forms and modals.
 - **Integer Minor-Unit Precision**: All amounts are stored in integer minor units (`amountCents`) to eliminate IEEE-754 floating-point drift.
 - **Monthly Category Budget Guardrails**: Configure monthly expense limits per category (`YYYY-MM`) with automated status tiers (`HEALTHY < 80%`, `WARNING 80–99%`, `EXCEEDED >= 100%`).
 - **Analytics Dashboard**: Monthly KPIs, net savings rate, 6-month income-vs-expense trend chart, upcoming bill/subscription alerts, and category expense breakdown powered by MongoDB Aggregation Pipelines.
@@ -44,8 +45,8 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the complete system topology, ER sc
 
 ### 1. Clone & Install Dependencies
 ```bash
-git clone <your-public-repo-url>
-cd financy
+git clone https://github.com/Asifreza02/Financy.git
+cd Financy
 npm install
 npm --prefix server install
 npm --prefix client install
@@ -97,6 +98,9 @@ npm run dev:all
 # Lint backend and frontend
 npm run lint
 
+# Run backend + frontend tests together
+npm test
+
 # Run backend unit + integration tests (uses in-memory MongoDB replica set)
 npm run test:server
 
@@ -111,37 +115,53 @@ npm run build
 
 ## Screenshots & Demonstration
 
-> Replace these placeholders with actual screenshots and/or a short walkthrough GIF/video link before final submission.
+- **GitHub Repository**: https://github.com/Asifreza02/Financy
 
-- **Dashboard Overview**: `![Dashboard](./docs/screenshots/dashboard.png)`
-- **Transaction Ledger & Filters**: `![Transactions](./docs/screenshots/transactions.png)`
-- **Monthly Budget Guardrails**: `![Budgets](./docs/screenshots/budgets.png)`
-- **Demo Video**: `<add-loom-or-youtube-unlisted-link>`
+### 1. Financial Overview Dashboard
+![Financial Overview Dashboard](./docs/screenshots/dashboard.png)
+
+### 2. Transaction Ledger (Income & Expense Color Coding)
+![Transaction Ledger](./docs/screenshots/transactions.png)
+
+### 3. Bank Statement Import (CSV & PDF)
+![Import Bank Statement](./docs/screenshots/import-statement.png)
+
+### 4. Subscriptions, Bills & Pre-Payment Reminders
+![Subscriptions and Bills](./docs/screenshots/subscriptions.png)
+
+### 5. Multi-User Trips, Join Requests & Split Bills
+![Trips and Split Bills](./docs/screenshots/trips-splits.png)
+
+### 6. Monthly Budget Guardrails
+![Monthly Budget Guardrails](./docs/screenshots/budgets.png)
+
+### 7. Accounts & Categories
+![Accounts and Categories](./docs/screenshots/accounts.png)
 
 ---
 
 ## AI Development Experience — Code0 (`frigga.code0`)
 
-> **Action required before submitting**: Open this project in VS Code with the [Code0 Extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0), execute 3–5 real development/review/test/debugging tasks with Code0, verify the outputs independently, and fill in your actual observations below.
+> **Action required before submitting**: Open this project in VS Code with the [Code0 Extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0), execute 3–5 real development, debugging, refactoring, or testing tasks with Code0, verify the outputs independently, and replace the template entries below with your actual session notes.
 
-### Activity 1 — [Example: Transaction ACID Rollback & Edge-Case Review]
+### Activity 1 — [Example: ACID Balance & Split Settlement Concurrency Review]
 - **How Code0 helped**: `<describe what you asked Code0 to analyze, generate, or refactor>`
-- **What I independently verified**: `<describe the tests, curl requests, or code checks you ran>`
+- **What I independently verified**: `<describe tests, curl requests, or MongoDB session checks you ran>`
 - **Final outcome**: `<describe the verified result or bug fixed>`
 
-### Activity 2 — [Example: MongoDB Aggregation Pipeline & Index Verification]
+### Activity 2 — [Example: Trip Join-Request Approval & Capacity Guardrail]
 - **How Code0 helped**: `<describe prompt/workflow in Code0>`
-- **What I independently verified**: `<e.g., verified $match ObjectId casting & IXSCAN>`
+- **What I independently verified**: `<e.g., verified owner-only 403 boundary & atomic activeMemberCount check via Supertest>`
 - **Final outcome**: `<outcome>`
 
-### Activity 3 — [Example: React Axios Refresh Interceptor & UI State Sync]
+### Activity 3 — [Example: Kafka Notification Worker & Multi-Channel Dispatch]
 - **How Code0 helped**: `<describe prompt/workflow in Code0>`
-- **What I independently verified**: `<e.g., tested 401 retry behavior & query invalidation>`
+- **What I independently verified**: `<e.g., checked Kafka topics in localhost:8080, Gmail SMTP/Mailpit delivery, and Telegram bot dispatch>`
 - **Final outcome**: `<outcome>`
 
-### Activity 4 — [Example: Integration & Component Test Expansion]
+### Activity 4 — [Example: End-to-End Zod Form Validation & Component Testing]
 - **How Code0 helped**: `<describe prompt/workflow in Code0>`
-- **What I independently verified**: `<e.g., ran Vitest suite and checked assertions>`
+- **What I independently verified**: `<e.g., ran npm run lint, npm test, and npm run build>`
 - **Final outcome**: `<outcome>`
 
 ---
@@ -151,5 +171,6 @@ npm run build
 1. **Single Currency per Account/User**: Live multi-currency FX conversion is out of scope for this release.
 2. **Explicit Payment Confirmation (`autoPay` badge)**: Subscriptions and bills dispatch automated multi-offset reminders (`24h`, `12h`, `6h`, `1h`) via the notification worker/Kafka pipeline, while `Account.balanceCents` updates only upon explicit one-click **Mark Paid** confirmation (preventing silent background debits).
 3. **Manual & Statement-Import Ledger**: Live bank OpenBanking/Account-Aggregator API sync is not integrated; users manage entries manually or upload `.csv`/digital `.pdf` statements (scanned image-only PDFs without OCR text are rejected cleanly).
-4. **Free Messaging Providers**: Outbound chat reminders use free-tier channels (**Telegram Bot API** with zero business approval, **Meta WhatsApp Cloud API** free service tier with approved utility templates, or the local `mock` adapter).
+4. **Free Messaging & Email Transports**: Outbound chat reminders use free-tier channels (**Telegram Bot API**, **Meta WhatsApp Cloud API** free tier with approved templates, or local `mock`); plain carrier SMS is not integrated. Local Mailpit or free Gmail App Password SMTP suits dev/low-volume usage; external managed Kafka clusters requiring SASL/TLS need `sasl`/`ssl` added in `server/src/modules/notifications/kafka.js`.
+5. **Pre-Submission Placeholders**: Real UI screenshots (`docs/screenshots/`) and real Code0 session notes above must be filled in by the author after running those checks locally before final GitHub evaluation.
 

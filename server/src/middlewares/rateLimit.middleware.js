@@ -33,3 +33,18 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+export const inviteLookupRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTest,
+  message: {
+    success: false,
+    error: {
+      code: 'INVITE_RATE_LIMIT_EXCEEDED',
+      message: 'Too many trip code attempts. Please wait 15 minutes.',
+    },
+  },
+});
+

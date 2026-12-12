@@ -6,16 +6,24 @@ import {
   addMemberSchema,
   confirmSettlementSchema,
   createGroupSchema,
+  createJoinRequestSchema,
   createMessageSchema,
   createSettlementSchema,
   createSharedExpenseSchema,
   createTripItemSchema,
   expenseParamsSchema,
   groupIdParamSchema,
+  leaveGroupSchema,
+  listGroupJoinRequestsSchema,
   listGroupsSchema,
   listMessagesSchema,
+  removeMemberSchema,
+  reviewJoinRequestSchema,
+  rotateInviteCodeSchema,
   tripItemParamsSchema,
+  updateGroupSettingsSchema,
   updateTripItemSchema,
+  withdrawJoinRequestSchema,
 } from './groups.validation.js';
 
 const router = Router();
@@ -26,7 +34,25 @@ router.get('/', validate(listGroupsSchema), groupsController.list);
 router.post('/', validate(createGroupSchema), groupsController.create);
 router.get('/:id', validate(groupIdParamSchema), groupsController.details);
 router.get('/:id/stream', validate(groupIdParamSchema), groupsController.stream);
+router.patch('/:id/settings', validate(updateGroupSettingsSchema), groupsController.updateSettings);
+router.post('/:id/invite-code/rotate', validate(rotateInviteCodeSchema), groupsController.rotateInvite);
+
 router.post('/:id/members', validate(addMemberSchema), groupsController.addMember);
+router.post('/:id/leave', validate(leaveGroupSchema), groupsController.leave);
+router.delete('/:id/members/:memberKey', validate(removeMemberSchema), groupsController.removeMember);
+
+router.get('/:id/join-requests', validate(listGroupJoinRequestsSchema), groupsController.listJoinRequests);
+router.post('/:id/join-requests', validate(createJoinRequestSchema), groupsController.requestJoinPublic);
+router.post(
+  '/:id/join-requests/:reqId/review',
+  validate(reviewJoinRequestSchema),
+  groupsController.reviewJoinRequest
+);
+router.post(
+  '/:id/join-requests/:reqId/withdraw',
+  validate(withdrawJoinRequestSchema),
+  groupsController.withdrawJoinRequest
+);
 
 router.post('/:id/expenses', validate(createSharedExpenseSchema), groupsController.createExpense);
 router.delete('/:id/expenses/:expId', validate(expenseParamsSchema), groupsController.removeExpense);

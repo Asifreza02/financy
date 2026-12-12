@@ -3,16 +3,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Check,
+  Copy,
+  LogOut,
   MapPin,
   MessageSquare,
   Plane,
   Plus,
+  RefreshCw,
   Send,
+  Settings,
+  ShieldBan,
   Trash2,
   UserPlus,
   Wallet,
+  X,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertBanner,
   Badge,
@@ -32,17 +38,30 @@ import {
   getFirstZodError,
   memberIdentifierSchema,
   nonNegativeMoneySchema,
+  optionalMaxMembersSchema,
   positiveMoneySchema,
   validateSplitParticipants,
 } from '../../utils/validation.js';
 
 export function GroupDetailPage() {
   const { id: groupId } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [tab, setTab] = useState('splits');
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState(
+    ['splits', 'chat', 'trip', 'requests'].includes(initialTab) ? initialTab : 'splits'
+  );
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // Settings & Share modal state
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [settingsVis, setSettingsVis] = useState('private');
+  const [settingsPolicy, setSettingsPolicy] = useState('invite_only');
+  const [settingsMaxMembers, setSettingsMaxMembers] = useState('');
+  const [rejectReasonMap, setRejectReasonMap] = useState({});
 
   // Member invite state
   const [memberIdentifier, setMemberIdentifier] = useState('');
@@ -130,6 +149,7 @@ export function GroupDetailPage() {
           const chunk = decoder.decode(value, { stream: true });
           if (chunk.includes('event:')) {
             queryClient.invalidateQueries({ queryKey: ['groups', groupId] });
+            queryClient.invalidateQueries({ queryKey: ['group-join-requests', groupId] });
           }
         }
       } catch {
@@ -142,11 +162,70 @@ export function GroupDetailPage() {
 
   const invalidateGroup = () => {
     queryClient.invalidateQueries({ queryKey: ['groups', groupId] });
+    queryClient.invalidateQueries({ queryKey: ['group-join-requests', groupId] });
     queryClient.invalidateQueries({ queryKey: ['groups'] });
     queryClient.invalidateQueries({ queryKey: ['notifications'] });
     queryClient.invalidateQueries({ queryKey: ['accounts'] });
     queryClient.invalidateQueries({ queryKey: ['transactions'] });
   };
+
+  const myRole = detailsQuery.data?.myRole;
+  const joinRequestsQuery = useQuery({
+    queryKey: ['group-join-requests', groupId],
+    queryFn: () => groupsApi.listJoinRequests(groupId),
+    enabled: myRole === 'owner' && tab === 'requests',
+  });
+
+  const reviewRequestMutation = useMutation({
+    mutationFn: ({ reqId, decision, reason }) =>
+      groupsApi.reviewJoinRequest(groupId, reqId, { decision, reason }),
+    onSuccess: (_, vars) => {
+      invalidateGroup();
+      setErrorMsg('');
+      setSuccessMsg(`Join request ${vars.decision === 'approve' ? 'approved' : vars.decision === 'block' ? 'blocked' : 'declined'}.`);
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err)),
+  });
+
+  const settingsMutation = useMutation({
+    mutationFn: (payload) => groupsApi.updateSettings(groupId, payload),
+    onSuccess: () => {
+      invalidateGroup();
+      setSettingsModalOpen(false);
+      setErrorMsg('');
+      setSuccessMsg('Trip join & share settings updated.');
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err)),
+  });
+
+  const rotateCodeMutation = useMutation({
+    mutationFn: () => groupsApi.rotateInviteCode(groupId),
+    onSuccess: () => {
+      invalidateGroup();
+      setErrorMsg('');
+      setSuccessMsg('Generated a new invite code. Previous links are now inactive.');
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err)),
+  });
+
+  const leaveGroupMutation = useMutation({
+    mutationFn: () => groupsApi.leave(groupId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['groups'] });
+      navigate('/groups', { replace: true });
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err)),
+  });
+
+  const removeMemberMutation = useMutation({
+    mutationFn: (memberKey) => groupsApi.removeMember(groupId, memberKey, false),
+    onSuccess: () => {
+      invalidateGroup();
+      setErrorMsg('');
+      setSuccessMsg('Member removed.');
+    },
+    onError: (err) => setErrorMsg(getErrorMessage(err)),
+  });
 
   const addMemberMutation = useMutation({
     mutationFn: (payload) => groupsApi.addMember(groupId, payload),
@@ -330,6 +409,46 @@ export function GroupDetailPage() {
   const currency = group.currency || 'USD';
   const messages = chatQuery.data || [];
   const expenseComments = expenseCommentsQuery.data || [];
+  const isOwner =
+    data.myRole === 'owner' ||
+    members.find((m) => m.memberKey === myMemberKey)?.role === 'owner';
+  const pendingRequestCount = data.pendingJoinRequestCount || 0;
+  const joinRequests = joinRequestsQuery.data || [];
+
+  function openSettingsModal() {
+    setErrorMsg('');
+    setSettingsVis(group.visibility || 'private');
+    setSettingsPolicy(group.joinPolicy || 'invite_only');
+    setSettingsMaxMembers(group.maxMembers ? String(group.maxMembers) : '');
+    setSettingsModalOpen(true);
+  }
+
+  function handleSaveSettings(e) {
+    e.preventDefault();
+    const maxCheck = optionalMaxMembersSchema.safeParse(settingsMaxMembers);
+    if (!maxCheck.success) {
+      setErrorMsg(getFirstZodError(maxCheck));
+      return;
+    }
+    setErrorMsg('');
+    settingsMutation.mutate({
+      visibility: settingsVis,
+      joinPolicy:
+        settingsVis === 'private'
+          ? 'invite_only'
+          : settingsPolicy === 'invite_only'
+            ? 'approval_required'
+            : settingsPolicy,
+      maxMembers: maxCheck.data ? Number(maxCheck.data) : null,
+    });
+  }
+
+  function copyInviteLink() {
+    if (!group.inviteCode) return;
+    const url = `${window.location.origin}/trips/join/${group.inviteCode}`;
+    navigator.clipboard?.writeText(url);
+    setSuccessMsg(`Copied invite link: ${url}`);
+  }
 
   const memberLabel = (key) => {
     const m = memberMap.get(key);
@@ -366,14 +485,37 @@ export function GroupDetailPage() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={openSplitModal}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700"
-        >
-          <Plus className="w-4 h-4" />
-          Add Split Bill
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isOwner && (
+            <button
+              type="button"
+              onClick={openSettingsModal}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-300 bg-white text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50"
+            >
+              <Settings className="w-4 h-4" />
+              Share &amp; Join Settings
+            </button>
+          )}
+          {!isOwner && data.myRole === 'member' && (
+            <button
+              type="button"
+              disabled={leaveGroupMutation.isPending}
+              onClick={() => leaveGroupMutation.mutate()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-rose-200 bg-white text-rose-700 text-sm font-medium rounded-lg hover:bg-rose-50"
+            >
+              <LogOut className="w-4 h-4" />
+              Leave Trip
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openSplitModal}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700"
+          >
+            <Plus className="w-4 h-4" />
+            Add Split Bill
+          </button>
+        </div>
       </div>
 
       <AlertBanner message={errorMsg} />
@@ -386,8 +528,20 @@ export function GroupDetailPage() {
             <span className="text-xs font-semibold text-slate-500 uppercase">Members:</span>
             {members.map((m) => (
               <Badge key={m.memberKey} variant={m.status === 'pending' ? 'warning' : 'neutral'}>
-                {memberLabel(m.memberKey)}
-                {m.status === 'pending' ? ' · pending' : ''}
+                <span>
+                  {memberLabel(m.memberKey)}
+                  {m.status === 'pending' ? ' · pending' : ''}
+                </span>
+                {isOwner && m.memberKey !== myMemberKey && m.role !== 'owner' && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.displayName}`}
+                    onClick={() => removeMemberMutation.mutate(m.memberKey)}
+                    className="ml-1.5 text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </Badge>
             ))}
           </div>
@@ -561,6 +715,9 @@ export function GroupDetailPage() {
           { key: 'chat', label: `In-App Chat (${messages.length})` },
           ...(group.kind === 'trip'
             ? [{ key: 'trip', label: `Trip Planner (${tripItems.length})` }]
+            : []),
+          ...(isOwner
+            ? [{ key: 'requests', label: `Join Requests (${pendingRequestCount})` }]
             : []),
         ].map((t) => (
           <button
@@ -916,6 +1073,218 @@ export function GroupDetailPage() {
           )}
         </div>
       )}
+
+      {/* Tab 4: Organizer Join Requests Queue */}
+      {tab === 'requests' && isOwner && (
+        <div className="space-y-3">
+          {joinRequestsQuery.isLoading ? (
+            <LoadingSpinner label="Loading join requests..." />
+          ) : joinRequests.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-slate-500">
+              No join requests yet. Share your trip invite link or enable public discovery in Share &amp; Join Settings.
+            </Card>
+          ) : (
+            joinRequests.map((req) => (
+              <Card key={req.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {req.applicant?.name || 'Financy User'}
+                      {req.applicant?.username ? ` (@${req.applicant.username})` : ''}
+                    </span>
+                    <Badge
+                      variant={
+                        req.status === 'approved'
+                          ? 'success'
+                          : req.status === 'pending'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                    >
+                      {req.status}
+                    </Badge>
+                    <Badge variant="neutral">{req.source}</Badge>
+                  </div>
+                  {req.note && <p className="text-xs text-slate-700">&ldquo;{req.note}&rdquo;</p>}
+                  {req.decisionReason && (
+                    <p className="text-xs text-slate-500">Reason: {req.decisionReason}</p>
+                  )}
+                </div>
+
+                {req.status === 'pending' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Optional note..."
+                      value={rejectReasonMap[req.id] || ''}
+                      onChange={(e) =>
+                        setRejectReasonMap((p) => ({ ...p, [req.id]: e.target.value }))
+                      }
+                      className="border border-slate-300 rounded-md px-2.5 py-1 text-xs w-40"
+                    />
+                    <button
+                      type="button"
+                      disabled={reviewRequestMutation.isPending}
+                      onClick={() =>
+                        reviewRequestMutation.mutate({ reqId: req.id, decision: 'approve' })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-md hover:bg-emerald-700"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewRequestMutation.isPending}
+                      onClick={() =>
+                        reviewRequestMutation.mutate({
+                          reqId: req.id,
+                          decision: 'reject',
+                          reason: (rejectReasonMap[req.id] || '').trim(),
+                        })
+                      }
+                      className="px-3 py-1.5 border border-slate-300 text-slate-700 text-xs font-medium rounded-md hover:bg-slate-50"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewRequestMutation.isPending}
+                      aria-label={`Block ${req.applicant?.name || 'applicant'}`}
+                      onClick={() =>
+                        reviewRequestMutation.mutate({
+                          reqId: req.id,
+                          decision: 'block',
+                          reason: (rejectReasonMap[req.id] || '').trim(),
+                        })
+                      }
+                      className="p-1.5 border border-rose-200 text-rose-600 rounded-md hover:bg-rose-50"
+                    >
+                      <ShieldBan className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </Card>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Share & Join Settings Modal (Owner Only) */}
+      <Modal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        title="Share Link & Join Settings"
+      >
+        <form onSubmit={handleSaveSettings} noValidate className="space-y-4">
+          <AlertBanner message={errorMsg} />
+
+          {group.inviteCode && group.inviteCodeEnabled && (
+            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-indigo-950">
+                  Invite Code: <code className="font-mono">{group.inviteCode}</code>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={copyInviteLink}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-indigo-300 text-indigo-700 text-xs font-medium rounded-md hover:bg-indigo-100"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy Link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rotateCodeMutation.isPending}
+                    onClick={() => rotateCodeMutation.mutate()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-md hover:bg-slate-50"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Rotate
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-indigo-800 break-all">
+                {`${window.location.origin}/trips/join/${group.inviteCode}`}
+              </p>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="st-vis" className="block text-sm font-medium text-slate-700 mb-1">
+              Visibility
+            </label>
+            <select
+              id="st-vis"
+              value={settingsVis}
+              onChange={(e) => {
+                setSettingsVis(e.target.value);
+                if (e.target.value === 'private') setSettingsPolicy('invite_only');
+                else if (settingsPolicy === 'invite_only') setSettingsPolicy('approval_required');
+              }}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="private">Private (Direct Invites Only)</option>
+              <option value="link_only">Shareable Invite Link / Code</option>
+              <option value="public">Public Discovery + Request</option>
+            </select>
+          </div>
+
+          {settingsVis !== 'private' && (
+            <div>
+              <label htmlFor="st-pol" className="block text-sm font-medium text-slate-700 mb-1">
+                Join Policy
+              </label>
+              <select
+                id="st-pol"
+                value={settingsPolicy}
+                onChange={(e) => setSettingsPolicy(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="approval_required">Trip Owner Approval Required</option>
+                {settingsVis === 'link_only' && (
+                  <option value="auto_approve_link">Instant Join with Valid Link</option>
+                )}
+                <option value="closed">Closed (Pause New Requests)</option>
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="st-max" className="block text-sm font-medium text-slate-700 mb-1">
+              Max Members (optional)
+            </label>
+            <input
+              id="st-max"
+              type="number"
+              min="2"
+              max="100"
+              placeholder="Unlimited"
+              value={settingsMaxMembers}
+              onChange={(e) => setSettingsMaxMembers(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(false)}
+              className="px-4 py-2 border border-slate-300 rounded-lg text-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={settingsMutation.isPending}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700"
+            >
+              {settingsMutation.isPending ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Add Split Bill Modal */}
       <Modal
